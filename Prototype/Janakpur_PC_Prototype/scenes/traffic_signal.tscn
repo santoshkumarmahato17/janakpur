@@ -1,0 +1,104 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://scripts/traffic_signal.gd" id="1_sig"]
+
+[sub_resource type="StandardMaterial3D" id="Mat_pole"]
+albedo_color = Color(0.22, 0.24, 0.26, 1)
+
+[sub_resource type="CylinderMesh" id="CylMesh_pole"]
+material = SubResource("Mat_pole")
+top_radius = 0.16
+bottom_radius = 0.18
+height = 5.2
+radial_segments = 10
+
+[sub_resource type="BoxMesh" id="BoxMesh_housing"]
+material = SubResource("Mat_pole")
+size = Vector3(0.55, 1.5, 0.45)
+
+[sub_resource type="BoxMesh" id="BoxMesh_bulb"]
+size = Vector3(0.32, 0.32, 0.12)
+
+[sub_resource type="StandardMaterial3D" id="Mat_ew_r"]
+albedo_color = Color(0.2, 0.2, 0.2, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_ew_y"]
+albedo_color = Color(0.2, 0.2, 0.2, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_ew_g"]
+albedo_color = Color(0.2, 0.2, 0.2, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_ns_r"]
+albedo_color = Color(0.2, 0.2, 0.2, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_ns_y"]
+albedo_color = Color(0.2, 0.2, 0.2, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_ns_g"]
+albedo_color = Color(0.2, 0.2, 0.2, 1)
+
+[sub_resource type="BoxShape3D" id="BoxShape_occ"]
+size = Vector3(13, 3, 13)
+
+[node name="TrafficSignal" type="Node3D"]
+script = ExtResource("1_sig")
+
+[node name="PoleEW" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8.5, 0, -8.5)
+
+[node name="Post" type="MeshInstance3D" parent="PoleEW"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.6, 0)
+mesh = SubResource("CylMesh_pole")
+
+[node name="Housing" type="MeshInstance3D" parent="PoleEW"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.6, 0)
+mesh = SubResource("BoxMesh_housing")
+
+[node name="RedLight" type="MeshInstance3D" parent="PoleEW"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5.05, 0.24)
+mesh = SubResource("BoxMesh_bulb")
+material_override = SubResource("Mat_ew_r")
+
+[node name="YellowLight" type="MeshInstance3D" parent="PoleEW"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.6, 0.24)
+mesh = SubResource("BoxMesh_bulb")
+material_override = SubResource("Mat_ew_y")
+
+[node name="GreenLight" type="MeshInstance3D" parent="PoleEW"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.15, 0.24)
+mesh = SubResource("BoxMesh_bulb")
+material_override = SubResource("Mat_ew_g")
+
+[node name="PoleNS" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.5, 0, 8.5)
+
+[node name="Post" type="MeshInstance3D" parent="PoleNS"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.6, 0)
+mesh = SubResource("CylMesh_pole")
+
+[node name="Housing" type="MeshInstance3D" parent="PoleNS"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.6, 0)
+mesh = SubResource("BoxMesh_housing")
+
+[node name="RedLight" type="MeshInstance3D" parent="PoleNS"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5.05, -0.24)
+mesh = SubResource("BoxMesh_bulb")
+material_override = SubResource("Mat_ns_r")
+
+[node name="YellowLight" type="MeshInstance3D" parent="PoleNS"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.6, -0.24)
+mesh = SubResource("BoxMesh_bulb")
+material_override = SubResource("Mat_ns_y")
+
+[node name="GreenLight" type="MeshInstance3D" parent="PoleNS"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.15, -0.24)
+mesh = SubResource("BoxMesh_bulb")
+material_override = SubResource("Mat_ns_g")
+
+[node name="OccupancyArea" type="Area3D" parent="."]
+collision_layer = 0
+collision_mask = 4
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="OccupancyArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
+shape = SubResource("BoxShape_occ")

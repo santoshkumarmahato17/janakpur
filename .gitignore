@@ -1,0 +1,14 @@
+# Godot 4 engine & cache
+Tools/
+.godot/
+*.exe
+*.zip
+
+# Local backups
+Backups/
+
+# OS & temporary files
+Thumbs.db
+.DS_Store
+*.tmp
+*.log
