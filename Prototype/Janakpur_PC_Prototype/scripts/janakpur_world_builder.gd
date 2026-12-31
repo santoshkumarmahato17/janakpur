@@ -269,6 +269,19 @@ func _build_residential_buildings() -> void:
 	_add_box(res, "BoundaryWall_West", Vector3(-240, 1.2, 0), Vector3(1.0, 2.4, 220), JMats.res_wall_mats[0], true)
 	_add_box(res, "BoundaryWall_South", Vector3(-110, 1.2, 155), Vector3(160, 2.4, 1.0), JMats.res_wall_mats[2], true)
 
+	# Phase 15: Janakpur Police Chowki / Station Exterior at (-155, 0, 32)
+	var ps := Node3D.new()
+	ps.name = "PoliceStation"
+	ps.position = Vector3(-155, 0, 32)
+	res.add_child(ps)
+	_add_box(ps, "ParkingLot", Vector3(0, 0.03, -12), Vector3(28, 0.06, 14), JMats.mat_asphalt, false)
+	_add_box(ps, "StationBody", Vector3(0, 3.4, 2), Vector3(22, 6.8, 12), JMats.mat_janaki_cream, true)
+	_add_box(ps, "NavyBand", Vector3(0, 3.6, -4.05), Vector3(22.2, 0.8, 0.14), JMats.shop_sign_mats[4], false)
+	_add_box(ps, "Signboard", Vector3(0, 5.2, -4.12), Vector3(9.0, 1.1, 0.18), JMats.shop_sign_mats[4], false, 240.0)
+	_add_box(ps, "EntranceSteps", Vector3(0, 0.3, -4.8), Vector3(6.0, 0.6, 1.6), JMats.mat_plaza, true)
+	_add_box(ps, "EntranceDoor", Vector3(0, 1.8, -4.05), Vector3(3.0, 2.8, 0.14), JMats.mat_glass, false, 180.0)
+	_add_box(ps, "RoofParapet", Vector3(0, 7.1, 2), Vector3(22.2, 0.6, 12.2), JMats.mat_roof_concrete, false, 240.0)
+
 func _build_street_furniture() -> void:
 	var furn := get_node("StreetFurniture")
 
