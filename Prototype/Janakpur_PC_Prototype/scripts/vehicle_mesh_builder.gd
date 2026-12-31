@@ -14,6 +14,13 @@ static var mat_interior: StandardMaterial3D
 static var mat_plate: StandardMaterial3D
 static var mat_headlight: StandardMaterial3D
 static var mat_indicator: StandardMaterial3D
+static var mat_emerg_taillight: StandardMaterial3D
+static var mat_emerg_reverselight: StandardMaterial3D
+
+static var _loft_mesh_cache: Dictionary = {}
+static var _wheel_tire_cache: Dictionary = {}
+static var _wheel_rim_cache: Dictionary = {}
+static var _emerg_paint_cache: Dictionary = {}
 
 static func ensure_shared_materials() -> void:
 	if _mats_initialized:
@@ -68,6 +75,9 @@ static func ensure_shared_materials() -> void:
 	mat_indicator.emission = Color(1.0, 0.58, 0.08)
 	mat_indicator.emission_energy_multiplier = 0.35
 
+	mat_emerg_taillight = make_taillight_material()
+	mat_emerg_reverselight = make_reverselight_material()
+
 static func make_paint_material(col: Color) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = col
@@ -89,6 +99,21 @@ static func make_reverselight_material() -> StandardMaterial3D:
 	m.emission_enabled = false
 	m.emission = Color(1.0, 1.0, 1.0)
 	m.emission_energy_multiplier = 1.2
+	return m
+
+static func build_lofted_body_cached(cache_key: String, stations: Array) -> ArrayMesh:
+	if _loft_mesh_cache.has(cache_key):
+		return _loft_mesh_cache[cache_key] as ArrayMesh
+	var m := build_lofted_body(stations)
+	_loft_mesh_cache[cache_key] = m
+	return m
+
+static func _get_cached_paint_mat(col: Color) -> StandardMaterial3D:
+	var key := col.to_html(false)
+	if _emerg_paint_cache.has(key):
+		return _emerg_paint_cache[key] as StandardMaterial3D
+	var m := make_paint_material(col)
+	_emerg_paint_cache[key] = m
 	return m
 
 ## Builds a curved/tapered automotive body ArrayMesh from longitudinal stations.
@@ -236,8 +261,9 @@ static func populate_detailed_vehicle(
 
 	var body_mesh_inst := MeshInstance3D.new()
 	body_mesh_inst.name = "SculptedBody"
-	body_mesh_inst.mesh = build_lofted_body(stations)
+	body_mesh_inst.mesh = build_lofted_body_cached(v_type, stations)
 	body_mesh_inst.material_override = paint_mat
+	body_mesh_inst.visibility_range_end = 300.0
 	visuals_root.add_child(body_mesh_inst)
 
 	# 2. Front & Rear Plastic Bumpers + Rocker Skirts
@@ -387,10 +413,16 @@ static func _merge_static_parts(root: Node3D, exclude: Array) -> void:
 		idx += 1
 		merged.mesh = st.commit()
 		merged.material_override = mat
-		if mat == mat_interior or mat == mat_chrome:
-			merged.visibility_range_end = 110.0
+		if mat == mat_interior:
+			merged.visibility_range_end = 45.0
+		elif mat == mat_chrome:
+			merged.visibility_range_end = 65.0
+		elif mat == mat_plate or mat == mat_indicator:
+			merged.visibility_range_end = 100.0
+		elif mat == mat_glass:
+			merged.visibility_range_end = 180.0
 		else:
-			merged.visibility_range_end = 280.0
+			merged.visibility_range_end = 220.0
 		root.add_child(merged)
 
 	for n: Node in to_remove:
@@ -401,49 +433,64 @@ static func _build_wheel_mesh(wheel_node: Node3D, side_sign: float) -> void:
 	spin_hub.name = "SpinHub"
 	wheel_node.add_child(spin_hub)
 
-	# Rubber tire
+	# Rubber tire (shared mesh)
+	var tire_key := "std_036_024"
+	var tire_cyl: CylinderMesh
+	if _wheel_tire_cache.has(tire_key):
+		tire_cyl = _wheel_tire_cache[tire_key] as CylinderMesh
+	else:
+		tire_cyl = CylinderMesh.new()
+		tire_cyl.top_radius = 0.36
+		tire_cyl.bottom_radius = 0.36
+		tire_cyl.height = 0.24
+		tire_cyl.radial_segments = 16
+		_wheel_tire_cache[tire_key] = tire_cyl
+
 	var tire := MeshInstance3D.new()
 	tire.name = "Tire"
-	var tire_cyl := CylinderMesh.new()
-	tire_cyl.top_radius = 0.36
-	tire_cyl.bottom_radius = 0.36
-	tire_cyl.height = 0.24
-	tire_cyl.radial_segments = 16
 	tire.mesh = tire_cyl
 	tire.material_override = mat_rubber
 	tire.rotation.z = PI * 0.5
-	tire.visibility_range_end = 260.0
+	tire.visibility_range_end = 200.0
 	spin_hub.add_child(tire)
 
-	# Merge AlloyRim + HubCap + 5 Spokes into 1 ArrayMesh (1 draw call instead of 7!)
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Merge AlloyRim + HubCap + 5 Spokes into 1 shared ArrayMesh
+	var rim_key := "std_rim_%d" % int(side_sign)
+	var rim_mesh: ArrayMesh
+	if _wheel_rim_cache.has(rim_key):
+		rim_mesh = _wheel_rim_cache[rim_key] as ArrayMesh
+	else:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-	var rim_cyl := CylinderMesh.new()
-	rim_cyl.top_radius = 0.22
-	rim_cyl.bottom_radius = 0.22
-	rim_cyl.height = 0.255
-	rim_cyl.radial_segments = 14
-	st.append_from(rim_cyl, 0, Transform3D(Basis(Vector3.FORWARD, PI * 0.5), Vector3.ZERO))
+		var rim_cyl := CylinderMesh.new()
+		rim_cyl.top_radius = 0.22
+		rim_cyl.bottom_radius = 0.22
+		rim_cyl.height = 0.255
+		rim_cyl.radial_segments = 14
+		st.append_from(rim_cyl, 0, Transform3D(Basis(Vector3.FORWARD, PI * 0.5), Vector3.ZERO))
 
-	var hub_cyl := CylinderMesh.new()
-	hub_cyl.top_radius = 0.06
-	hub_cyl.bottom_radius = 0.06
-	hub_cyl.height = 0.27
-	hub_cyl.radial_segments = 8
-	st.append_from(hub_cyl, 0, Transform3D(Basis(Vector3.FORWARD, PI * 0.5), Vector3.ZERO))
+		var hub_cyl := CylinderMesh.new()
+		hub_cyl.top_radius = 0.06
+		hub_cyl.bottom_radius = 0.06
+		hub_cyl.height = 0.27
+		hub_cyl.radial_segments = 8
+		st.append_from(hub_cyl, 0, Transform3D(Basis(Vector3.FORWARD, PI * 0.5), Vector3.ZERO))
 
-	var spoke_box := BoxMesh.new()
-	spoke_box.size = Vector3(0.03, 0.36, 0.04)
-	for s in range(5):
-		var rot := Basis(Vector3.RIGHT, float(s) * (TAU / 5.0))
-		st.append_from(spoke_box, 0, Transform3D(rot, Vector3(side_sign * 0.125, 0, 0)))
+		var spoke_box := BoxMesh.new()
+		spoke_box.size = Vector3(0.03, 0.36, 0.04)
+		for s in range(5):
+			var rot := Basis(Vector3.RIGHT, float(s) * (TAU / 5.0))
+			st.append_from(spoke_box, 0, Transform3D(rot, Vector3(side_sign * 0.125, 0, 0)))
+
+		rim_mesh = st.commit()
+		_wheel_rim_cache[rim_key] = rim_mesh
 
 	var rim_merged := MeshInstance3D.new()
 	rim_merged.name = "MergedAlloyRim"
-	rim_merged.mesh = st.commit()
+	rim_merged.mesh = rim_mesh
 	rim_merged.material_override = mat_rim
-	rim_merged.visibility_range_end = 110.0
+	rim_merged.visibility_range_end = 70.0
 	spin_hub.add_child(rim_merged)
 
 static func _add_box(parent: Node3D, node_name: String, pos: Vector3, size: Vector3, mat: Material) -> MeshInstance3D:
@@ -476,39 +523,54 @@ static func _build_custom_wheel(wheel_node: Node3D, radius: float, width: float)
 	spin_hub.name = "SpinHub"
 	wheel_node.add_child(spin_hub)
 
+	var tire_key := "cust_%.2f_%.2f" % [radius, width]
+	var tire_cyl: CylinderMesh
+	if _wheel_tire_cache.has(tire_key):
+		tire_cyl = _wheel_tire_cache[tire_key] as CylinderMesh
+	else:
+		tire_cyl = CylinderMesh.new()
+		tire_cyl.top_radius = radius
+		tire_cyl.bottom_radius = radius
+		tire_cyl.height = width
+		tire_cyl.radial_segments = 16
+		_wheel_tire_cache[tire_key] = tire_cyl
+
 	var tire := MeshInstance3D.new()
 	tire.name = "Tire"
-	var tire_cyl := CylinderMesh.new()
-	tire_cyl.top_radius = radius
-	tire_cyl.bottom_radius = radius
-	tire_cyl.height = width
-	tire_cyl.radial_segments = 16
 	tire.mesh = tire_cyl
 	tire.material_override = mat_rubber
 	tire.rotation.z = PI * 0.5
-	tire.visibility_range_end = 240.0
+	tire.visibility_range_end = 190.0
 	spin_hub.add_child(tire)
 
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rim_cyl := CylinderMesh.new()
-	rim_cyl.top_radius = radius * 0.62
-	rim_cyl.bottom_radius = radius * 0.62
-	rim_cyl.height = width + 0.015
-	rim_cyl.radial_segments = 12
-	st.append_from(rim_cyl, 0, Transform3D(Basis(Vector3.FORWARD, PI * 0.5), Vector3.ZERO))
+	var rim_key := "cust_rim_%.2f_%.2f" % [radius, width]
+	var rim_mesh: ArrayMesh
+	if _wheel_rim_cache.has(rim_key):
+		rim_mesh = _wheel_rim_cache[rim_key] as ArrayMesh
+	else:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var rim_cyl := CylinderMesh.new()
+		rim_cyl.top_radius = radius * 0.62
+		rim_cyl.bottom_radius = radius * 0.62
+		rim_cyl.height = width + 0.015
+		rim_cyl.radial_segments = 12
+		st.append_from(rim_cyl, 0, Transform3D(Basis(Vector3.FORWARD, PI * 0.5), Vector3.ZERO))
 
-	var spoke_box := BoxMesh.new()
-	spoke_box.size = Vector3(width + 0.025, radius * 1.12, 0.03)
-	for s in range(5):
-		var rot := Basis(Vector3.RIGHT, float(s) * (TAU / 5.0))
-		st.append_from(spoke_box, 0, Transform3D(rot, Vector3.ZERO))
+		var spoke_box := BoxMesh.new()
+		spoke_box.size = Vector3(width + 0.025, radius * 1.12, 0.03)
+		for s in range(5):
+			var rot := Basis(Vector3.RIGHT, float(s) * (TAU / 5.0))
+			st.append_from(spoke_box, 0, Transform3D(rot, Vector3.ZERO))
+
+		rim_mesh = st.commit()
+		_wheel_rim_cache[rim_key] = rim_mesh
 
 	var rim_merged := MeshInstance3D.new()
 	rim_merged.name = "MergedRim"
-	rim_merged.mesh = st.commit()
+	rim_merged.mesh = rim_mesh
 	rim_merged.material_override = mat_rim
-	rim_merged.visibility_range_end = 100.0
+	rim_merged.visibility_range_end = 65.0
 	spin_hub.add_child(rim_merged)
 
 static func populate_motorcycle(
@@ -566,8 +628,9 @@ static func populate_motorcycle(
 	]
 	var tank_mi := MeshInstance3D.new()
 	tank_mi.name = "FuelTank"
-	tank_mi.mesh = build_lofted_body(tank_stations)
+	tank_mi.mesh = build_lofted_body_cached("MOTO_TANK", tank_stations)
 	tank_mi.material_override = paint_mat
+	tank_mi.visibility_range_end = 240.0
 	visuals_root.add_child(tank_mi)
 
 	# Contoured Rider & Pillion Seat
@@ -601,6 +664,76 @@ static func populate_motorcycle(
 	_add_box(visuals_root, "RearPlate", Vector3(0, 0.62, 0.94), Vector3(0.20, 0.10, 0.02), mat_plate)
 
 	_merge_static_parts(visuals_root, [hl, tl, rv])
+
+static func populate_emergency_vehicle(
+		visuals_root: Node3D,
+		wheel_nodes: Array[Node3D],
+		e_type: String,
+		light_red_mat: StandardMaterial3D,
+		light_blue_mat: StandardMaterial3D
+	) -> Dictionary:
+	ensure_shared_materials()
+	var tail_mat := mat_emerg_taillight
+	var rev_mat := mat_emerg_reverselight
+	var lr: MeshInstance3D
+	var lb: MeshInstance3D
+
+	if e_type == "POLICE_MOTO":
+		var p_mat := _get_cached_paint_mat(Color(0.12, 0.22, 0.46))
+		populate_motorcycle(
+			visuals_root, wheel_nodes[0], wheel_nodes[2],
+			p_mat, mat_headlight, tail_mat, rev_mat
+		)
+		lr = _add_box(visuals_root, "BeaconRed", Vector3(-0.07, 1.05, 0.72), Vector3(0.08, 0.09, 0.08), light_red_mat)
+		lb = _add_box(visuals_root, "BeaconBlue", Vector3(0.07, 1.05, 0.72), Vector3(0.08, 0.09, 0.08), light_blue_mat)
+		lr.visibility_range_end = 200.0
+		lb.visibility_range_end = 200.0
+		return {"light_red": lr, "light_blue": lb}
+
+	var base_col := Color(0.92, 0.93, 0.95)
+	var stripe_col := Color(0.10, 0.24, 0.56)
+	var v_key := "SEDAN"
+	var bar_y := 1.48
+	var bar_z := 0.15
+
+	if e_type == "AMBULANCE":
+		v_key = "DELIVERY"
+		base_col = Color(0.95, 0.95, 0.96)
+		stripe_col = Color(0.84, 0.14, 0.16)
+		bar_y = 1.98
+		bar_z = -0.95
+	elif e_type == "FIRE_TRUCK":
+		v_key = "DELIVERY"
+		base_col = Color(0.82, 0.12, 0.12)
+		stripe_col = Color(0.94, 0.92, 0.86)
+		bar_y = 1.98
+		bar_z = -0.95
+
+	var paint_mat := _get_cached_paint_mat(base_col)
+	var stripe_mat := _get_cached_paint_mat(stripe_col)
+	populate_detailed_vehicle(visuals_root, wheel_nodes, v_key, paint_mat, tail_mat, rev_mat)
+
+	# Merge both side stripes into 1 mesh instead of 2 separate draw calls
+	var st_stripe := SurfaceTool.new()
+	st_stripe.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var stripe_box := BoxMesh.new()
+	stripe_box.size = Vector3(0.03, 0.14, 3.2)
+	st_stripe.append_from(stripe_box, 0, Transform3D(Basis.IDENTITY, Vector3(-0.97, 0.62, 0.0)))
+	st_stripe.append_from(stripe_box, 0, Transform3D(Basis.IDENTITY, Vector3(0.97, 0.62, 0.0)))
+	var merged_stripes := MeshInstance3D.new()
+	merged_stripes.name = "MergedSideStripes"
+	merged_stripes.mesh = st_stripe.commit()
+	merged_stripes.material_override = stripe_mat
+	merged_stripes.visibility_range_end = 220.0
+	visuals_root.add_child(merged_stripes)
+
+	var bar_base := _add_box(visuals_root, "LightBarBase", Vector3(0, bar_y, bar_z), Vector3(1.12, 0.07, 0.24), mat_grille)
+	bar_base.visibility_range_end = 200.0
+	lr = _add_box(visuals_root, "LightBarRed", Vector3(-0.34, bar_y + 0.06, bar_z), Vector3(0.42, 0.09, 0.20), light_red_mat)
+	lb = _add_box(visuals_root, "LightBarBlue", Vector3(0.34, bar_y + 0.06, bar_z), Vector3(0.42, 0.09, 0.20), light_blue_mat)
+	lr.visibility_range_end = 220.0
+	lb.visibility_range_end = 220.0
+	return {"light_red": lr, "light_blue": lb}
 
 static func populate_erickshaw(
 		visuals_root: Node3D,
@@ -637,8 +770,9 @@ static func populate_erickshaw(
 	]
 	var cowl_mi := MeshInstance3D.new()
 	cowl_mi.name = "FrontCowling"
-	cowl_mi.mesh = build_lofted_body(cowl_stations)
+	cowl_mi.mesh = build_lofted_body_cached("ERICK_COWL", cowl_stations)
 	cowl_mi.material_override = paint_mat
+	cowl_mi.visibility_range_end = 240.0
 	visuals_root.add_child(cowl_mi)
 
 	# Front fork & mudguard

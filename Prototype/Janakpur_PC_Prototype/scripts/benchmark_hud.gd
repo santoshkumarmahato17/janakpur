@@ -12,6 +12,18 @@ var _erick: CharacterBody3D = null
 var _player_vehicles: Array[CharacterBody3D] = []
 var _auto_p13_test: bool = false
 var _auto_p13_vis: bool = false
+var _auto_p14_test: bool = false
+var _auto_p14_vis: bool = false
+var _p14_elapsed: float = 0.0
+var _p14_stage: int = 0
+var _p14_walk_ok: bool = false
+var _p14_anim_ok: bool = false
+var _p14_look_ok: bool = false
+var _p14_shop_ok: bool = false
+var _p14_veh_avoid_ok: bool = false
+var _p14_interact_ok: bool = false
+var _p14_umbrella_ok: bool = false
+var _p14_npc_start: Vector3 = Vector3.ZERO
 var _p13_elapsed: float = 0.0
 var _p13_stage: int = 0
 var _p13_moto_accel: float = 0.0
@@ -30,6 +42,18 @@ var _npc_mgr: Node3D = null
 var _traf_mgr: Node3D = null
 var _dn_mgr: Node3D = null
 var _w_mgr: Node3D = null
+var _wanted_mgr: Node3D = null
+var _police_mgr: Node3D = null
+var _auto_p15_test: bool = false
+var _auto_p15_vis: bool = false
+var _p15_elapsed: float = 0.0
+var _p15_stage: int = 0
+var _p15_los_blocked_ok: bool = false
+var _p15_pursuit_ok: bool = false
+var _p15_emerg_ok: bool = false
+var _p15_search_ok: bool = false
+var _p15_cooldown_ok: bool = false
+var _p15_officer_ok: bool = false
 var _time_presets: Array[float] = [6.0, 12.0, 17.75, 22.0, 9.5]
 var _time_preset_idx: int = 0
 var _auto_p12_test: bool = false
@@ -87,6 +111,8 @@ func _ready() -> void:
 	_traf_mgr = get_node_or_null("../TrafficManager")
 	_dn_mgr = get_node_or_null("../DayNightManager")
 	_w_mgr = get_node_or_null("../WeatherManager")
+	_wanted_mgr = get_node_or_null("../WantedManager")
+	_police_mgr = get_node_or_null("../PoliceManager")
 	if "--auto-phase9-test" in OS.get_cmdline_user_args():
 		_auto_p9 = true
 		print("PHASE9_TEST_START")
@@ -130,6 +156,28 @@ func _ready() -> void:
 		_vis_cam.far = 500.0
 		add_child(_vis_cam)
 		print("PHASE13_VISUALS_START")
+	elif "--auto-phase14-test" in OS.get_cmdline_user_args():
+		_auto_p14_test = true
+		print("PHASE14_TEST_START")
+	elif "--auto-phase14-visuals" in OS.get_cmdline_user_args():
+		_auto_p14_vis = true
+		DirAccess.make_dir_recursive_absolute("D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Phase14/")
+		_vis_cam = Camera3D.new()
+		_vis_cam.far = 500.0
+		add_child(_vis_cam)
+		if _dn_mgr:
+			_dn_mgr.auto_advance = false
+		print("PHASE14_VISUALS_START")
+	elif "--auto-phase15-test" in OS.get_cmdline_user_args():
+		_auto_p15_test = true
+		print("PHASE15_TEST_START")
+	elif "--auto-phase15-visuals" in OS.get_cmdline_user_args():
+		_auto_p15_vis = true
+		DirAccess.make_dir_recursive_absolute("D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Phase15/")
+		_vis_cam = Camera3D.new()
+		_vis_cam.far = 500.0
+		add_child(_vis_cam)
+		print("PHASE15_VISUALS_START")
 
 func _process(delta: float) -> void:
 	var fps := Engine.get_frames_per_second()
@@ -150,6 +198,8 @@ func _process(delta: float) -> void:
 		_player.nearby_vehicle = best_veh
 		if _npc_mgr and _player.nearby_vehicle == null:
 			_player.nearby_npc = _npc_mgr.find_nearest_interactable_npc(_player.global_position, 2.8)
+			if _player.nearby_npc == null and _police_mgr:
+				_player.nearby_npc = _police_mgr.find_nearest_interactable_officer(_player.global_position, 2.8)
 		else:
 			_player.nearby_npc = null
 		if _player.active_dialogue_npc and _player.global_position.distance_to(_player.active_dialogue_npc.global_position) > 4.2:
@@ -161,6 +211,7 @@ func _process(delta: float) -> void:
 	var traf_total: int = _traf_mgr.get_total_traffic_count() if _traf_mgr else 0
 	var time_str: String = "%s (%s)" % [_dn_mgr.get_time_string(), _dn_mgr.get_stage_name()] if _dn_mgr else "10:30"
 	var weather_str: String = _w_mgr.get_weather_name() if _w_mgr else "CLEAR"
+	var wanted_str: String = _wanted_mgr.get_wanted_stars_string() if _wanted_mgr else "NONE"
 
 	var active_veh: CharacterBody3D = _player.current_vehicle if (_player and _player.in_vehicle) else null
 	if active_veh:
@@ -168,8 +219,8 @@ func _process(delta: float) -> void:
 		var gear: String = active_veh.get_gear_label()
 		var vstate: String = active_veh.get_vehicle_state_label()
 		var vname: String = active_veh.vehicle_display_name
-		stats_label.text = "JANAKPUR OPEN WORLD — DRIVING %s | %s | %s\nSpeed: %.1f km/h | Gear: %s | State: %s | NPCs: %d/%d | Traffic: %d/%d\nFPS: %d | Frame: %.2f ms | RAM: %.1f MB | Draws: %d\nW/S: Drive | A/D: Steer | Space: Handbrake | E: Exit | R: Reset | F6: Time | F7: Weather" % [
-			vname.to_upper(), time_str, weather_str, spd, gear, vstate, npc_active, npc_total, traf_active, traf_total, fps, frame_ms, mem_mb, draw_calls
+		stats_label.text = "JANAKPUR OPEN WORLD — DRIVING %s | %s | %s | Wanted: %s\nSpeed: %.1f km/h | Gear: %s | State: %s | NPCs: %d/%d | Traffic: %d/%d\nFPS: %d | Frame: %.2f ms | RAM: %.1f MB | Draws: %d\nW/S: Drive | A/D: Steer | Space: Handbrake | E: Exit | R: Reset | F6: Time | F7: Weather | F9: Wanted" % [
+			vname.to_upper(), time_str, weather_str, wanted_str, spd, gear, vstate, npc_active, npc_total, traf_active, traf_total, fps, frame_ms, mem_mb, draw_calls
 		]
 	else:
 		var state_str: String = _player.get_state_name() if _player else "N/A"
@@ -180,8 +231,8 @@ func _process(delta: float) -> void:
 			extra = "\n>>> Press [E] to Enter %s <<<" % _player.nearby_vehicle.vehicle_display_name
 		elif _player and _player.nearby_npc:
 			extra = "\n>>> Press [E] to Talk to %s <<<" % _player.nearby_npc.npc_display_name
-		stats_label.text = "JANAKPUR OPEN WORLD — ON FOOT | %s | %s\nFPS: %d | Frame: %.2f ms | RAM: %.1f MB | Draws: %d | State: %s | NPCs: %d/%d | Traffic: %d/%d\nWASD: Move | Shift: Run | Space: Jump | Esc: Mouse | F6: Time | F7: Weather | F8: AutoTime%s" % [
-			time_str, weather_str, fps, frame_ms, mem_mb, draw_calls, state_str, npc_active, npc_total, traf_active, traf_total, extra
+		stats_label.text = "JANAKPUR OPEN WORLD — ON FOOT | %s | %s | Wanted: %s\nFPS: %d | Frame: %.2f ms | RAM: %.1f MB | Draws: %d | State: %s | NPCs: %d/%d | Traffic: %d/%d\nWASD: Move | Shift: Run | Space: Jump | Esc: Mouse | F6: Time | F7: Weather | F9: Wanted%s" % [
+			time_str, weather_str, wanted_str, fps, frame_ms, mem_mb, draw_calls, state_str, npc_active, npc_total, traf_active, traf_total, extra
 		]
 
 	if _auto_p9 and _player and _traf_mgr:
@@ -200,6 +251,14 @@ func _process(delta: float) -> void:
 		_run_phase13_tests(delta, fps, frame_ms, mem_mb)
 	elif _auto_p13_vis and _moto and _erick:
 		_run_phase13_visual_captures()
+	elif _auto_p14_test and _npc_mgr:
+		_run_phase14_tests(delta, fps, frame_ms, mem_mb)
+	elif _auto_p14_vis and _npc_mgr:
+		_run_phase14_visual_captures()
+	elif _auto_p15_test and _wanted_mgr and _police_mgr:
+		_run_phase15_tests(delta, fps, frame_ms, mem_mb)
+	elif _auto_p15_vis and _police_mgr:
+		_run_phase15_visual_captures()
 
 func _run_phase9_tests(delta: float, fps: int, frame_ms: float, mem_mb: float) -> void:
 	_elapsed += delta
@@ -265,7 +324,7 @@ func _run_phase9_tests(delta: float, fps: int, frame_ms: float, mem_mb: float) -
 					var npc: CharacterBody3D = _npc_mgr._npcs[0]
 					npc.global_position = Vector3(87.0, 0.2, 3.5)
 					npc.current_state = npc.NPCState.WAITING
-					npc._wait_timer = 2.5
+					npc._state_timer = 2.5
 				_stage = 5
 		5:
 			if _elapsed >= 6.6 and _veh_a:
@@ -462,6 +521,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_w_mgr.cycle_weather()
 		elif event.keycode == KEY_F8 and _dn_mgr:
 			_dn_mgr.auto_advance = not _dn_mgr.auto_advance
+		elif event.keycode == KEY_F9 and _wanted_mgr:
+			_wanted_mgr.set_wanted_level((_wanted_mgr.wanted_level + 1) % 6)
 
 func _run_phase12_tests(delta: float, fps: int, frame_ms: float, mem_mb: float) -> void:
 	_p12_elapsed += delta
@@ -668,4 +729,242 @@ func _run_phase13_visual_captures() -> void:
 		get_viewport().get_texture().get_image().save_png(last_path)
 		print("SAVED_P13_SHOT: " + last_path)
 		print("PHASE13_VISUALS_END")
+		get_tree().quit(0)
+
+func _run_phase14_tests(delta: float, fps: int, frame_ms: float, mem_mb: float) -> void:
+	_p14_elapsed += delta
+	if _p14_elapsed >= 0.5:
+		_fps_samples.append(float(fps))
+
+	var walk_npc: CharacterBody3D = _npc_mgr._npcs[1] if _npc_mgr._npcs.size() > 1 else null
+	var stall_npc: CharacterBody3D = _npc_mgr._npcs[8] if _npc_mgr._npcs.size() > 8 else null
+
+	match _p14_stage:
+		0:
+			if walk_npc:
+				_p14_npc_start = walk_npc.global_position
+			_p14_stage = 1
+		1:
+			if walk_npc:
+				if walk_npc.global_position.distance_to(_p14_npc_start) > 1.2:
+					_p14_walk_ok = true
+				if walk_npc._left_leg and absf(walk_npc._left_leg.rotation.x) > 0.08:
+					_p14_anim_ok = true
+			if stall_npc and stall_npc.get_state_name() in ["SHOPPING", "TALKING", "LOOKING_AROUND"]:
+				_p14_shop_ok = true
+			if _p14_elapsed >= 2.2 and walk_npc:
+				# Test LOOKING_AROUND head scan (keep player within 75m animation range)
+				_player.global_position = walk_npc.global_position + Vector3(0, 0, 6.0)
+				_npc_mgr._check_timer = 99.0
+				walk_npc.current_state = walk_npc.NPCState.LOOKING_AROUND
+				walk_npc._state_timer = 1.0
+				_p14_stage = 2
+		2:
+			if walk_npc and walk_npc._head_pivot and absf(walk_npc._head_pivot.rotation.y) > 0.05:
+				_p14_look_ok = true
+			if _p14_elapsed >= 3.2 and walk_npc and _car:
+				# Test vehicle avoidance: place car directly ahead of crosswalk NPC
+				var cross_npc: CharacterBody3D = _npc_mgr._npcs[3]
+				cross_npc.global_position = Vector3(18.0, 0.2, -3.5)
+				cross_npc.rotation.y = PI # Facing +Z
+				cross_npc.current_state = cross_npc.NPCState.CROSSING_ROAD
+				_car.global_position = Vector3(18.0, 0.35, -1.2)
+				_p14_stage = 3
+		3:
+			if _p14_elapsed >= 4.0:
+				var cross_npc: CharacterBody3D = _npc_mgr._npcs[3]
+				if cross_npc.get_state_name() == "WAITING":
+					_p14_veh_avoid_ok = true
+				_car.reset_to_spawn()
+				# Test E-key interaction & varied dialogue + Rain umbrella
+				if walk_npc:
+					var d1: String = walk_npc.start_interaction(_player)
+					var d2: String = walk_npc.start_interaction(_player)
+					_p14_interact_ok = (d1 != d2 and walk_npc.get_state_name() == "INTERACTING")
+					walk_npc.end_interaction()
+				if _w_mgr:
+					_w_mgr.set_weather(_w_mgr.WeatherState.LIGHT_RAIN, true)
+					_npc_mgr._check_timer = 99.0
+				_p14_stage = 4
+		4:
+			if _p14_elapsed >= 4.8:
+				var umb_npc: CharacterBody3D = _npc_mgr._npcs[0]
+				_p14_umbrella_ok = (umb_npc._umbrella != null and umb_npc._umbrella.visible)
+				var total: float = 0.0
+				for s in _fps_samples:
+					total += s
+				var avg_fps: float = total / float(maxi(1, _fps_samples.size()))
+				print("P14_NPC_COUNT: %d" % _npc_mgr.get_total_npc_count())
+				print("P14_NPC_WALK: %s" % str(_p14_walk_ok))
+				print("P14_NPC_ANIM: %s" % str(_p14_anim_ok))
+				print("P14_NPC_SHOP_STATE: %s" % str(_p14_shop_ok))
+				print("P14_NPC_LOOK_AROUND: %s" % str(_p14_look_ok))
+				print("P14_NPC_VEH_AVOID: %s" % str(_p14_veh_avoid_ok))
+				print("P14_NPC_VARIED_DIALOGUE: %s" % str(_p14_interact_ok))
+				print("P14_NPC_RAIN_UMBRELLA: %s" % str(_p14_umbrella_ok))
+				print("P14_AVG_FPS: %.1f" % avg_fps)
+				print("P14_MAX_DRAWS: %d" % _max_draw_calls)
+				print("P14_LAST_FRAME_MS: %.2f" % frame_ms)
+				print("P14_STATIC_MEM_MB: %.1f" % mem_mb)
+				print("PHASE14_TEST_END")
+				get_tree().quit(0)
+
+func _run_phase14_visual_captures() -> void:
+	_vis_wait += 1
+	if _vis_wait < 6:
+		return
+	_vis_wait = 0
+
+	# 6 required views:
+	# 1. Janaki Mandir, 2. Market street, 3. Janak Chowk, 4. Pond-side, 5. Residential street, 6. Nighttime street
+	var shots := [
+		["01_pedestrians_janaki_mandir.png", 10.5, Vector3(-190, 2.4, -15), Vector3(-195, 1.0, -35)],
+		["02_market_street_activity.png", 11.0, Vector3(-32, 2.6, 7.5), Vector3(-22, 1.0, 12.5)],
+		["03_pedestrians_janak_chowk.png", 12.0, Vector3(24, 3.2, -14), Vector3(16, 1.0, 2)],
+		["04_pond_side_activity.png", 15.0, Vector3(32, 2.8, 118), Vector3(60, 1.0, 123)],
+		["05_residential_street.png", 14.0, Vector3(-165, 2.6, 46), Vector3(-135, 1.0, 54)],
+		["06_nighttime_street_activity.png", 22.0, Vector3(-32, 2.8, 6.0), Vector3(-18, 1.0, 12.0)],
+	]
+
+	if _vis_step < shots.size():
+		if _vis_step == 0:
+			visible = false
+			_vis_cam.current = true
+		var s: Array = shots[_vis_step]
+		if _dn_mgr:
+			_dn_mgr.set_time_hours(float(s[1]))
+			_dn_mgr._apply_lighting()
+		_vis_cam.look_at_from_position(s[2] as Vector3, s[3] as Vector3, Vector3.UP)
+		if _vis_step > 0:
+			var prev: Array = shots[_vis_step - 1]
+			var prev_path := "D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Phase14/" + String(prev[0])
+			get_viewport().get_texture().get_image().save_png(prev_path)
+			print("SAVED_P14_SHOT: " + prev_path)
+		_vis_step += 1
+	else:
+		var last: Array = shots[shots.size() - 1]
+		var last_path := "D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Phase14/" + String(last[0])
+		get_viewport().get_texture().get_image().save_png(last_path)
+		print("SAVED_P14_SHOT: " + last_path)
+		print("PHASE14_VISUALS_END")
+		get_tree().quit(0)
+
+func _run_phase15_tests(delta: float, fps: int, frame_ms: float, mem_mb: float) -> void:
+	_p15_elapsed += delta
+	if _p15_elapsed >= 0.5:
+		_fps_samples.append(float(fps))
+
+	var p_car: CharacterBody3D = _police_mgr._units[0] if _police_mgr._units.size() > 0 else null
+	var amb: CharacterBody3D = _police_mgr._units[3] if _police_mgr._units.size() > 3 else null
+	var officer: CharacterBody3D = _police_mgr._officers[0] if _police_mgr._officers.size() > 0 else null
+
+	match _p15_stage:
+		0:
+			# Test Police Officer E-interaction at Wanted Level 0
+			if officer:
+				var msg: String = officer.start_interaction(_player)
+				_p15_officer_ok = (msg != "" and officer.get_state_name() == "INTERACTING")
+				officer.end_interaction()
+			# Test LOS blocked behind ShopBlock_01 (-42, 0, 22)
+			_player.global_position = Vector3(-42.0, 1.0, 34.0) # Behind ShopBlock_01
+			var los_blocked: bool = not _wanted_mgr.has_line_of_sight_to_player(Vector3(-42.0, 1.5, 10.0))
+			_p15_los_blocked_ok = los_blocked
+			# Trigger Wanted Level 3 in clear sight of PoliceCar_01
+			_player.global_position = Vector3(0.0, 1.0, 12.0)
+			if p_car:
+				p_car.global_position = Vector3(-25.0, 0.2, 3.5)
+			_wanted_mgr.set_wanted_level(3)
+			_p15_stage = 1
+		1:
+			if p_car and p_car.get_state_name() == "PURSUING":
+				_p15_pursuit_ok = true
+			if _p15_elapsed >= 1.8:
+				# Escalate to Level 4 -> Ambulance/Fire dispatch
+				_wanted_mgr.set_wanted_level(4)
+				_p15_stage = 2
+		2:
+			if amb and amb.get_state_name() == "RESPONDING_TO_INCIDENT":
+				_p15_emerg_ok = true
+			if _p15_elapsed >= 2.8:
+				# Move player out of LOS (behind JanakiMandir / far away) -> SEARCHING & Cooldown
+				_player.global_position = Vector3(-280.0, 1.0, -280.0)
+				_wanted_mgr._sight_timer = 0.0
+				_p15_stage = 3
+		3:
+			if p_car and p_car.get_state_name() == "SEARCHING":
+				_p15_search_ok = true
+			if _p15_elapsed >= 3.8:
+				# Verify escape cooldown reduces wanted level
+				_wanted_mgr.escape_cooldown_seconds = 0.4
+				_p15_stage = 4
+		4:
+			if _p15_elapsed >= 4.8:
+				_p15_cooldown_ok = (_wanted_mgr.wanted_level < 4)
+				var total: float = 0.0
+				for s in _fps_samples:
+					total += s
+				var avg_fps: float = total / float(maxi(1, _fps_samples.size()))
+				print("P15_UNITS_COUNT: %d" % _police_mgr._units.size())
+				print("P15_OFFICERS_COUNT: %d" % _police_mgr._officers.size())
+				print("P15_OFFICER_INTERACT: %s" % str(_p15_officer_ok))
+				print("P15_LOS_BLOCKED_BY_BLDG: %s" % str(_p15_los_blocked_ok))
+				print("P15_PURSUIT_ACTIVE: %s" % str(_p15_pursuit_ok))
+				print("P15_EMERGENCY_DISPATCH: %s" % str(_p15_emerg_ok))
+				print("P15_SEARCH_MODE: %s" % str(_p15_search_ok))
+				print("P15_ESCAPE_COOLDOWN: %s (wl=%d)" % [str(_p15_cooldown_ok), _wanted_mgr.wanted_level])
+				print("P15_AVG_FPS: %.1f" % avg_fps)
+				print("P15_MAX_DRAWS: %d" % _max_draw_calls)
+				print("P15_LAST_FRAME_MS: %.2f" % frame_ms)
+				print("P15_STATIC_MEM_MB: %.1f" % mem_mb)
+				print("PHASE15_TEST_END")
+				get_tree().quit(0)
+
+func _run_phase15_visual_captures() -> void:
+	_vis_wait += 1
+	if _vis_wait < 6:
+		return
+	_vis_wait = 0
+
+	var p_car: CharacterBody3D = _police_mgr._units[0]
+	var p_moto: CharacterBody3D = _police_mgr._units[2]
+	var amb: CharacterBody3D = _police_mgr._units[3]
+	var fire: CharacterBody3D = _police_mgr._units[4]
+	var officer: CharacterBody3D = _police_mgr._officers[0]
+
+	var shots := [
+		["01_police_station_vehicles.png", Vector3(-148, 4.5, 6.0), Vector3(-155, 2.0, 24.0)],
+		["02_police_patrol_officer.png", officer.global_position + Vector3(1.8, 1.5, -2.4), officer.global_position + Vector3(0, 1.0, 0)],
+		["03_emergency_vehicles.png", Vector3(47, 3.2, 44.0), Vector3(55, 1.2, 36.0)],
+		["04_police_pursuit_wanted.png", p_car.global_position + Vector3(-4.5, 2.2, 4.5), p_car.global_position + Vector3(0, 0.8, 0)],
+	]
+
+	if _vis_step < shots.size():
+		if _vis_step == 0:
+			visible = false
+			_vis_cam.current = true
+			# Place PoliceCar_01 & PoliceMoto_01 in front of PoliceStation for Shot 1
+			p_car.global_position = Vector3(-148, 0.2, 18)
+			p_car.rotation.y = PI
+			p_moto.global_position = Vector3(-144, 0.2, 18)
+			p_moto.rotation.y = PI
+		elif _vis_step == 3:
+			# Activate Wanted Level 3 + HUD + flashing light bar for Shot 4
+			visible = true
+			_wanted_mgr.set_wanted_level(3)
+			p_car.current_state = p_car.PoliceState.PURSUING
+			p_car._update_siren_lights(0.25, true)
+		var s: Array = shots[_vis_step]
+		_vis_cam.look_at_from_position(s[1] as Vector3, s[2] as Vector3, Vector3.UP)
+		if _vis_step > 0:
+			var prev: Array = shots[_vis_step - 1]
+			var prev_path := "D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Phase15/" + String(prev[0])
+			get_viewport().get_texture().get_image().save_png(prev_path)
+			print("SAVED_P15_SHOT: " + prev_path)
+		_vis_step += 1
+	else:
+		var last: Array = shots[shots.size() - 1]
+		var last_path := "D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Phase15/" + String(last[0])
+		get_viewport().get_texture().get_image().save_png(last_path)
+		print("SAVED_P15_SHOT: " + last_path)
+		print("PHASE15_VISUALS_END")
 		get_tree().quit(0)

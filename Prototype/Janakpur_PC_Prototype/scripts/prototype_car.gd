@@ -28,6 +28,8 @@ const VehicleMeshBuilder := preload("res://scripts/vehicle_mesh_builder.gd")
 var _paint_mat: StandardMaterial3D
 var _tail_mat: StandardMaterial3D
 var _rev_mat: StandardMaterial3D
+var _wanted_mgr: Node3D = null
+var _incident_cd: float = 0.0
 
 var vehicle_display_name: String = "Car"
 var is_occupied: bool = false
@@ -51,6 +53,7 @@ func _ready() -> void:
 	camera_rig.set_physics_process(false)
 	camera_rig.set_process_unhandled_input(false)
 	_paint_mat = VehicleMeshBuilder.make_paint_material(Color(0.86, 0.88, 0.91))
+	_wanted_mgr = get_node_or_null("../WantedManager")
 	_tail_mat = VehicleMeshBuilder.make_taillight_material()
 	_rev_mat = VehicleMeshBuilder.make_reverselight_material()
 	VehicleMeshBuilder.populate_detailed_vehicle(
@@ -127,11 +130,18 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 
-	# Damp speed on head-on collision
+	# Damp speed on head-on collision & report vehicle-hit incidents
+	if _incident_cd > 0.0:
+		_incident_cd -= delta
 	if get_slide_collision_count() > 0:
 		for i in get_slide_collision_count():
 			var col := get_slide_collision(i)
 			if col and absf(col.get_normal().y) < 0.5:
+				var collider := col.get_collider()
+				if is_occupied and _incident_cd <= 0.0 and absf(_forward_speed) > 4.0 and collider is CollisionObject3D and ((collider as CollisionObject3D).collision_layer & 4) != 0:
+					if _wanted_mgr:
+						_wanted_mgr.report_incident(global_position, 1)
+						_incident_cd = 3.0
 				_forward_speed *= 0.25
 				break
 

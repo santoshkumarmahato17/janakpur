@@ -1,65 +1,117 @@
 extends CharacterBody3D
-## Modular pedestrian NPC with waypoint route following, obstacle avoidance,
-## state machine (IDLE, WALKING, TURNING, WAITING, INTERACTING),
-## procedural walk/idle animations, and player greeting interaction.
+## Upgraded Janakpur Pedestrian NPC (Phase 14):
+## 8-state street-life AI (WALKING, IDLE, WAITING, TALKING, SHOPPING,
+## LOOKING_AROUND, CROSSING_ROAD, INTERACTING), vehicle-aware safety,
+## procedural limb/head/gesture animations, rain umbrella support, and varied dialogue.
 
-enum NPCState { IDLE, WALKING, TURNING, WAITING, INTERACTING }
+const NPCMeshBuilder := preload("res://scripts/npc_mesh_builder.gd")
+
+enum NPCState {
+	WALKING,
+	IDLE,
+	WAITING,
+	TALKING,
+	SHOPPING,
+	LOOKING_AROUND,
+	CROSSING_ROAD,
+	INTERACTING
+}
 
 @export var walk_speed: float = 1.65
-@export var turn_speed: float = 6.0
+@export var run_speed: float = 3.4
+@export var turn_speed: float = 6.5
 @export var waypoint_reach_dist: float = 1.1
 
 @onready var visual_root: Node3D = $VisualRoot
-@onready var torso_mesh: MeshInstance3D = $VisualRoot/Torso
-@onready var head_mesh: MeshInstance3D = $VisualRoot/Head
-@onready var left_arm_pivot: Node3D = $VisualRoot/LeftArmPivot
-@onready var right_arm_pivot: Node3D = $VisualRoot/RightArmPivot
-@onready var left_leg_pivot: Node3D = $VisualRoot/LeftLegPivot
-@onready var right_leg_pivot: Node3D = $VisualRoot/RightLegPivot
 @onready var obstacle_ray: RayCast3D = $ObstacleRay
 
 var npc_id: String = "Citizen_01"
 var npc_display_name: String = "Janakpur Resident"
-var greeting_text: String = "Namaskar! Welcome to Janakpurdham."
-var current_state: NPCState = NPCState.IDLE
+var dialogue_lines: Array[String] = ["Namaskar! Welcome to Janakpurdham."]
+var current_state: NPCState = NPCState.WALKING
+var is_crosswalk_route: bool = false
+var is_stationary_role: bool = false
+var is_running_now: bool = false
+
+var _parts: Dictionary = {}
+var _torso: Node3D
+var _head_pivot: Node3D
+var _left_arm: Node3D
+var _right_arm: Node3D
+var _left_leg: Node3D
+var _right_leg: Node3D
+var _umbrella: Node3D
 
 var _route_points: PackedVector3Array = PackedVector3Array()
 var _route_index: int = 0
 var _route_direction: int = 1
-var _wait_timer: float = 0.0
+var _state_timer: float = 0.0
 var _anim_phase: float = 0.0
 var _stuck_timer: float = 0.0
 var _last_pos: Vector3 = Vector3.ZERO
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _interact_target: Node3D = null
 var _distance_to_player: float = 0.0
+var _dialogue_idx: int = 0
+var _is_raining: bool = false
+var _is_night: bool = false
 
 func _ready() -> void:
 	_last_pos = global_position
 	obstacle_ray.enabled = true
 
-func configure_appearance(id_str: String, d_name: String, greeting: String, height_scale: float, shirt_mat: Material, pants_mat: Material, skin_mat: Material) -> void:
+func configure_character(
+		id_str: String,
+		d_name: String,
+		lines: Array[String],
+		height_scale: float,
+		style: int,
+		hair_var: int,
+		skin_idx: int,
+		top_mat: Material,
+		bottom_mat: Material,
+		has_paag: bool,
+		has_umbrella: bool
+	) -> void:
 	npc_id = id_str
 	npc_display_name = d_name
-	greeting_text = greeting
+	dialogue_lines = lines
 	visual_root.scale = Vector3(1.0, height_scale, 1.0)
-	torso_mesh.material_override = shirt_mat
-	head_mesh.material_override = skin_mat
-	for p: Node3D in [left_arm_pivot, right_arm_pivot]:
-		(p.get_child(0) as MeshInstance3D).material_override = shirt_mat
-	for p: Node3D in [left_leg_pivot, right_leg_pivot]:
-		(p.get_child(0) as MeshInstance3D).material_override = pants_mat
+	_parts = NPCMeshBuilder.populate_humanoid(
+		visual_root, style, hair_var, skin_idx, top_mat, bottom_mat, has_paag, has_umbrella
+	)
+	_torso = _parts.get("torso")
+	_head_pivot = _parts.get("head_pivot")
+	_left_arm = _parts.get("left_arm")
+	_right_arm = _parts.get("right_arm")
+	_left_leg = _parts.get("left_leg")
+	_right_leg = _parts.get("right_leg")
+	_umbrella = _parts.get("umbrella")
 
-func assign_route(points: PackedVector3Array, start_idx: int = 0) -> void:
+func assign_route(points: PackedVector3Array, start_idx: int = 0, crosswalk: bool = false, stationary: bool = false) -> void:
 	_route_points = points
 	_route_index = clampi(start_idx, 0, maxi(0, points.size() - 1))
 	_route_direction = 1
+	is_crosswalk_route = crosswalk
+	is_stationary_role = stationary
+
 	if _route_points.size() > 0:
 		global_position = _route_points[_route_index] + Vector3(0.0, 0.2, 0.0)
-		_advance_waypoint_index()
-		current_state = NPCState.WALKING
+		if stationary:
+			current_state = NPCState.SHOPPING
+			_state_timer = randf_range(3.0, 6.0)
+		else:
+			_advance_waypoint_index()
+			current_state = NPCState.CROSSING_ROAD if crosswalk else NPCState.WALKING
 	else:
 		current_state = NPCState.IDLE
+
+func set_environment_state(raining: bool, night: bool) -> void:
+	_is_raining = raining
+	_is_night = night
+	if _umbrella:
+		_umbrella.visible = raining
+	is_running_now = raining and not is_stationary_role and not is_crosswalk_route
 
 func set_active_in_world(active: bool) -> void:
 	visible = active
@@ -80,12 +132,25 @@ func _physics_process(delta: float) -> void:
 		NPCState.IDLE:
 			velocity.x = 0.0
 			velocity.z = 0.0
-		NPCState.WAITING:
+			_state_timer -= delta
+			if _state_timer <= 0.0 and not is_stationary_role and not _is_night:
+				current_state = NPCState.WALKING
+		NPCState.WAITING, NPCState.LOOKING_AROUND, NPCState.TALKING, NPCState.SHOPPING:
 			velocity.x = 0.0
 			velocity.z = 0.0
-			_wait_timer -= delta
-			if _wait_timer <= 0.0:
-				current_state = NPCState.WALKING
+			_state_timer -= delta
+			if _state_timer <= 0.0:
+				if is_stationary_role:
+					# Cycle between SHOPPING, TALKING, and LOOKING_AROUND at stalls
+					var r := randi() % 3
+					current_state = [NPCState.SHOPPING, NPCState.TALKING, NPCState.LOOKING_AROUND][r]
+					_state_timer = randf_range(3.0, 6.0)
+				else:
+					# If waiting for a vehicle, re-check obstacle ray first
+					if obstacle_ray.is_colliding() and _is_vehicle_ahead():
+						_state_timer = 0.6
+					else:
+						current_state = NPCState.CROSSING_ROAD if is_crosswalk_route else NPCState.WALKING
 		NPCState.INTERACTING:
 			velocity.x = 0.0
 			velocity.z = 0.0
@@ -95,18 +160,33 @@ func _physics_process(delta: float) -> void:
 				if to_player.length_squared() > 0.01:
 					var target_yaw := atan2(-to_player.x, -to_player.z)
 					rotation.y = lerp_angle(rotation.y, target_yaw, clampf(turn_speed * delta, 0.0, 1.0))
-		NPCState.TURNING, NPCState.WALKING:
+		NPCState.WALKING, NPCState.CROSSING_ROAD:
 			_process_navigation(delta)
 
 	move_and_slide()
 
-	# Distance-based animation throttling: skip limb animation beyond 70m
-	if _distance_to_player <= 70.0:
+	if _distance_to_player <= 75.0:
 		_update_procedural_animation(delta)
+
+func _is_vehicle_ahead() -> bool:
+	if not obstacle_ray.is_colliding():
+		return false
+	var col := obstacle_ray.get_collider()
+	if col is CollisionObject3D:
+		return ((col as CollisionObject3D).collision_layer & 4) != 0
+	return false
 
 func _process_navigation(delta: float) -> void:
 	if _route_points.is_empty():
 		current_state = NPCState.IDLE
+		return
+
+	# Yield immediately to approaching vehicles
+	if _is_vehicle_ahead():
+		current_state = NPCState.WAITING
+		_state_timer = 0.8
+		velocity.x = 0.0
+		velocity.z = 0.0
 		return
 
 	var target: Vector3 = _route_points[_route_index]
@@ -116,35 +196,29 @@ func _process_navigation(delta: float) -> void:
 
 	if dist <= waypoint_reach_dist:
 		_advance_waypoint_index()
-		if randf() < 0.25:
-			current_state = NPCState.WAITING
-			_wait_timer = randf_range(1.2, 2.8)
-		else:
-			current_state = NPCState.TURNING
+		if randf() < 0.30:
+			current_state = NPCState.LOOKING_AROUND if randf() < 0.5 else NPCState.WAITING
+			_state_timer = randf_range(1.5, 3.0)
+		elif _is_night and randf() < 0.45:
+			current_state = NPCState.IDLE
+			_state_timer = randf_range(3.0, 6.0)
 		return
 
 	var desired_dir := to_target.normalized()
 
-	# Simple forward obstacle avoidance (buildings, vehicles)
-	if obstacle_ray.is_colliding():
+	# Building / static obstacle avoidance
+	if obstacle_ray.is_colliding() and not _is_vehicle_ahead():
 		var col_obj := obstacle_ray.get_collider()
 		if col_obj != self:
 			desired_dir = (desired_dir + global_transform.basis.x * 0.85).normalized()
 
 	var target_yaw := atan2(-desired_dir.x, -desired_dir.z)
-	var angle_diff := absf(wrapf(target_yaw - rotation.y, -PI, PI))
 	rotation.y = lerp_angle(rotation.y, target_yaw, clampf(turn_speed * delta, 0.0, 1.0))
 
-	if angle_diff > 0.65:
-		current_state = NPCState.TURNING
-		velocity.x = desired_dir.x * (walk_speed * 0.35)
-		velocity.z = desired_dir.z * (walk_speed * 0.35)
-	else:
-		current_state = NPCState.WALKING
-		velocity.x = desired_dir.x * walk_speed
-		velocity.z = desired_dir.z * walk_speed
+	var spd := run_speed if is_running_now else (walk_speed * (1.25 if current_state == NPCState.CROSSING_ROAD else 1.0))
+	velocity.x = desired_dir.x * spd
+	velocity.z = desired_dir.z * spd
 
-	# Anti-stuck safeguard
 	if global_position.distance_squared_to(_last_pos) < 0.0004:
 		_stuck_timer += delta
 		if _stuck_timer > 2.2:
@@ -167,42 +241,76 @@ func _advance_waypoint_index() -> void:
 		_route_direction = 1
 
 func _update_procedural_animation(delta: float) -> void:
-	if current_state == NPCState.WALKING or current_state == NPCState.TURNING:
-		_anim_phase += delta * 6.5
-		var swing := sin(_anim_phase) * 0.55
-		left_leg_pivot.rotation.x = swing
-		right_leg_pivot.rotation.x = -swing
-		left_arm_pivot.rotation.x = -swing * 0.7
-		right_arm_pivot.rotation.x = swing * 0.7
-		visual_root.position.y = absf(sin(_anim_phase)) * 0.04
+	if _left_leg == null or _right_leg == null:
+		return
+
+	if current_state == NPCState.WALKING or current_state == NPCState.CROSSING_ROAD:
+		var freq := 9.5 if is_running_now else 6.8
+		var amp := 0.72 if is_running_now else 0.52
+		_anim_phase += delta * freq
+		var swing := sin(_anim_phase) * amp
+		_left_leg.rotation.x = swing
+		_right_leg.rotation.x = -swing
+		_left_arm.rotation.x = -swing * 0.75
+		_right_arm.rotation.x = deg_to_rad(55.0) if _is_raining and _umbrella else (swing * 0.75)
+		visual_root.position.y = absf(sin(_anim_phase)) * 0.038
+		_torso.rotation.z = sin(_anim_phase) * 0.03
+		_head_pivot.rotation.y = move_toward(_head_pivot.rotation.y, 0.0, 4.0 * delta)
+	elif current_state == NPCState.TALKING or current_state == NPCState.INTERACTING:
+		_anim_phase += delta * 4.5
+		_left_leg.rotation.x = move_toward(_left_leg.rotation.x, 0.0, 6.0 * delta)
+		_right_leg.rotation.x = move_toward(_right_leg.rotation.x, 0.0, 6.0 * delta)
+		_left_arm.rotation.x = deg_to_rad(18.0) + sin(_anim_phase) * 0.25
+		_right_arm.rotation.x = deg_to_rad(55.0) if _is_raining and _umbrella else (deg_to_rad(28.0) - sin(_anim_phase * 1.2) * 0.30)
+		_head_pivot.rotation.y = sin(_anim_phase * 0.6) * 0.14
+		visual_root.position.y = sin(_anim_phase * 0.8) * 0.012
+	elif current_state == NPCState.SHOPPING:
+		_anim_phase += delta * 3.0
+		_left_leg.rotation.x = move_toward(_left_leg.rotation.x, 0.0, 6.0 * delta)
+		_right_leg.rotation.x = move_toward(_right_leg.rotation.x, 0.0, 6.0 * delta)
+		_right_arm.rotation.x = deg_to_rad(55.0) if _is_raining and _umbrella else (deg_to_rad(35.0) + sin(_anim_phase) * 0.18)
+		_left_arm.rotation.x = move_toward(_left_arm.rotation.x, 0.0, 5.0 * delta)
+		_head_pivot.rotation.y = sin(_anim_phase * 0.7) * 0.20
+	elif current_state == NPCState.LOOKING_AROUND:
+		_anim_phase += delta * 2.2
+		_left_leg.rotation.x = move_toward(_left_leg.rotation.x, 0.0, 6.0 * delta)
+		_right_leg.rotation.x = move_toward(_right_leg.rotation.x, 0.0, 6.0 * delta)
+		_left_arm.rotation.x = move_toward(_left_arm.rotation.x, 0.0, 5.0 * delta)
+		_right_arm.rotation.x = deg_to_rad(55.0) if _is_raining and _umbrella else move_toward(_right_arm.rotation.x, 0.0, 5.0 * delta)
+		_head_pivot.rotation.y = sin(_anim_phase) * 0.48
 	else:
 		_anim_phase += delta * 2.0
-		left_leg_pivot.rotation.x = move_toward(left_leg_pivot.rotation.x, 0.0, 5.0 * delta)
-		right_leg_pivot.rotation.x = move_toward(right_leg_pivot.rotation.x, 0.0, 5.0 * delta)
-		left_arm_pivot.rotation.x = move_toward(left_arm_pivot.rotation.x, 0.0, 5.0 * delta)
-		right_arm_pivot.rotation.x = move_toward(right_arm_pivot.rotation.x, 0.0, 5.0 * delta)
-		visual_root.position.y = sin(_anim_phase) * 0.015
+		_left_leg.rotation.x = move_toward(_left_leg.rotation.x, 0.0, 5.0 * delta)
+		_right_leg.rotation.x = move_toward(_right_leg.rotation.x, 0.0, 5.0 * delta)
+		_left_arm.rotation.x = move_toward(_left_arm.rotation.x, 0.0, 5.0 * delta)
+		_right_arm.rotation.x = deg_to_rad(55.0) if _is_raining and _umbrella else move_toward(_right_arm.rotation.x, 0.0, 5.0 * delta)
+		_head_pivot.rotation.y = move_toward(_head_pivot.rotation.y, 0.0, 4.0 * delta)
+		visual_root.position.y = sin(_anim_phase) * 0.012
 
 func start_interaction(player_node: Node3D) -> String:
 	_interact_target = player_node
 	current_state = NPCState.INTERACTING
-	return "%s: \"%s\"" % [npc_display_name, greeting_text]
+	var line := dialogue_lines[_dialogue_idx % dialogue_lines.size()]
+	_dialogue_idx += 1
+	if _is_raining:
+		line += " (Stay dry in this rain!)"
+	elif _is_night:
+		line += " (The streetlights look lovely tonight.)"
+	return "%s: \"%s\"" % [npc_display_name, line]
 
 func end_interaction() -> void:
 	_interact_target = null
 	if current_state == NPCState.INTERACTING:
-		current_state = NPCState.WALKING
+		current_state = NPCState.SHOPPING if is_stationary_role else (NPCState.CROSSING_ROAD if is_crosswalk_route else NPCState.WALKING)
 
 func get_state_name() -> String:
 	match current_state:
-		NPCState.IDLE:
-			return "IDLE"
-		NPCState.WALKING:
-			return "WALKING"
-		NPCState.TURNING:
-			return "TURNING"
-		NPCState.WAITING:
-			return "WAITING"
-		NPCState.INTERACTING:
-			return "INTERACTING"
+		NPCState.WALKING: return "WALKING"
+		NPCState.IDLE: return "IDLE"
+		NPCState.WAITING: return "WAITING"
+		NPCState.TALKING: return "TALKING"
+		NPCState.SHOPPING: return "SHOPPING"
+		NPCState.LOOKING_AROUND: return "LOOKING_AROUND"
+		NPCState.CROSSING_ROAD: return "CROSSING_ROAD"
+		NPCState.INTERACTING: return "INTERACTING"
 	return "UNKNOWN"
