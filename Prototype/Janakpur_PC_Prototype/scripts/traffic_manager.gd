@@ -108,6 +108,8 @@ func _init_traffic_routes() -> void:
 func _spawn_traffic_pool() -> void:
 	var types := [
 		TrafficVehicleScript.VehicleType.SEDAN,
+		TrafficVehicleScript.VehicleType.ERICKSHAW,
+		TrafficVehicleScript.VehicleType.MOTORCYCLE,
 		TrafficVehicleScript.VehicleType.HATCHBACK,
 		TrafficVehicleScript.VehicleType.DELIVERY
 	]

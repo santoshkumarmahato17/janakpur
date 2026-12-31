@@ -29,6 +29,7 @@ var _paint_mat: StandardMaterial3D
 var _tail_mat: StandardMaterial3D
 var _rev_mat: StandardMaterial3D
 
+var vehicle_display_name: String = "Car"
 var is_occupied: bool = false
 var _driver: CharacterBody3D = null
 var _spawn_transform: Transform3D

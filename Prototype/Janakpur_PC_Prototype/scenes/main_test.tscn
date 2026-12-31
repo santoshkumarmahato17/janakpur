@@ -7,6 +7,10 @@
 [ext_resource type="PackedScene" path="res://scenes/prototype_car.tscn" id="5_car"]
 [ext_resource type="Script" path="res://scripts/npc_manager.gd" id="6_npcmgr"]
 [ext_resource type="Script" path="res://scripts/traffic_manager.gd" id="7_trafmgr"]
+[ext_resource type="Script" path="res://scripts/day_night_manager.gd" id="8_daynight"]
+[ext_resource type="Script" path="res://scripts/weather_manager.gd" id="9_weather"]
+[ext_resource type="PackedScene" path="res://scenes/motorcycle.tscn" id="10_moto"]
+[ext_resource type="PackedScene" path="res://scenes/erickshaw.tscn" id="11_erick"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
 sky_top_color = Color(0.32, 0.58, 0.88, 1)
@@ -123,11 +127,23 @@ far = 450.0
 [node name="PrototypeCar" parent="." instance=ExtResource("5_car")]
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 18, 0.35, 3)
 
+[node name="PrototypeMotorcycle" parent="." instance=ExtResource("10_moto")]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -15, 0.2, 4)
+
+[node name="PrototypeERickshaw" parent="." instance=ExtResource("11_erick")]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 12, 0.2, -4)
+
 [node name="NPCManager" type="Node3D" parent="."]
 script = ExtResource("6_npcmgr")
 
 [node name="TrafficManager" type="Node3D" parent="."]
 script = ExtResource("7_trafmgr")
+
+[node name="WeatherManager" type="Node3D" parent="."]
+script = ExtResource("9_weather")
+
+[node name="DayNightManager" type="Node3D" parent="."]
+script = ExtResource("8_daynight")
 
 [node name="BenchmarkHUD" type="CanvasLayer" parent="."]
 script = ExtResource("4_hud")

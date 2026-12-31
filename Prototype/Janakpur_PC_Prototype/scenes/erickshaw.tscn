@@ -1,0 +1,44 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/erickshaw.gd" id="1_erick"]
+[ext_resource type="Script" path="res://scripts/third_person_camera.gd" id="2_cam"]
+
+[sub_resource type="BoxShape3D" id="BoxShape_erick"]
+size = Vector3(1.28, 1.85, 2.45)
+
+[node name="ERickshaw" type="CharacterBody3D"]
+collision_layer = 4
+collision_mask = 5
+script = ExtResource("1_erick")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.94, 0)
+shape = SubResource("BoxShape_erick")
+
+[node name="Visuals" type="Node3D" parent="."]
+
+[node name="Wheel_F" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.24, -1.05)
+
+[node name="Wheel_RL" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.62, 0.24, 0.85)
+
+[node name="Wheel_RR" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.62, 0.24, 0.85)
+
+[node name="CameraPivot" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.0, 0)
+script = ExtResource("2_cam")
+camera_distance = 5.8
+min_distance = 3.5
+max_distance = 10.5
+camera_height = 2.0
+follow_smoothness = 10.0
+
+[node name="SpringArm3D" type="SpringArm3D" parent="CameraPivot"]
+collision_mask = 1
+spring_length = 5.8
+margin = 0.28
+
+[node name="Camera3D" type="Camera3D" parent="CameraPivot/SpringArm3D"]
+far = 450.0
