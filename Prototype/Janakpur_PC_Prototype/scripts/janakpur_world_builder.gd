@@ -1,63 +1,20 @@
 extends Node3D
-## Modular Phase 6 world builder for Candidate A (Central Sacred & Market Core, ~800m x 800m).
-## Origin (0, 0, 0) maps approximately to 26.7295 N, 85.9275 E (Janak Chowk prototype center).
-## Uses shared materials and primitive geometry for high FPS on integrated Radeon Graphics.
+## Phase 10 Upgraded World Builder for Candidate A (Central Sacred & Market Core, ~800m x 800m).
+## Preserves all Phase 6-9 coordinates, collision layers, NPC routes, and Traffic routes while
+## upgrading landmarks, markets, residential buildings, roads, ponds, and Janakpur cultural details.
 
-# Shared materials (reused across all nodes to minimize draw calls & RAM)
-var _mat_road: StandardMaterial3D
-var _mat_narrow_road: StandardMaterial3D
-var _mat_sidewalk: StandardMaterial3D
-var _mat_plaza: StandardMaterial3D
-var _mat_water: StandardMaterial3D
-var _mat_ghat: StandardMaterial3D
-var _mat_janaki_white: StandardMaterial3D
-var _mat_gold_accent: StandardMaterial3D
-var _mat_brick_red: StandardMaterial3D
-var _mat_pagoda_roof: StandardMaterial3D
-var _mat_shop_ochre: StandardMaterial3D
-var _mat_shop_blue: StandardMaterial3D
-var _mat_shop_cream: StandardMaterial3D
-var _mat_shutter: StandardMaterial3D
-var _mat_res_wall: StandardMaterial3D
-var _mat_tree_trunk: StandardMaterial3D
-var _mat_tree_leaf: StandardMaterial3D
-var _mat_pole: StandardMaterial3D
+const JMats := preload("res://scripts/janakpur_materials.gd")
+const JLandmarks := preload("res://scripts/janakpur_landmark_builder.gd")
 
 func _ready() -> void:
-	_init_shared_materials()
+	JMats.ensure_initialized()
 	_build_roads_and_sidewalks()
-	_build_landmarks()
+	JLandmarks.build_all_landmarks(get_node("Landmarks"))
 	_build_market_buildings()
 	_build_residential_buildings()
 	_build_street_furniture()
 
-func _init_shared_materials() -> void:
-	_mat_road = _make_mat(Color(0.19, 0.19, 0.21), 0.9)
-	_mat_narrow_road = _make_mat(Color(0.25, 0.24, 0.24), 0.92)
-	_mat_sidewalk = _make_mat(Color(0.58, 0.56, 0.52), 0.9)
-	_mat_plaza = _make_mat(Color(0.76, 0.72, 0.65), 0.88)
-	_mat_water = _make_mat(Color(0.12, 0.42, 0.56), 0.25)
-	_mat_ghat = _make_mat(Color(0.64, 0.61, 0.55), 0.88)
-	_mat_janaki_white = _make_mat(Color(0.94, 0.92, 0.88), 0.7)
-	_mat_gold_accent = _make_mat(Color(0.85, 0.66, 0.22), 0.45)
-	_mat_brick_red = _make_mat(Color(0.62, 0.27, 0.21), 0.85)
-	_mat_pagoda_roof = _make_mat(Color(0.28, 0.20, 0.14), 0.75)
-	_mat_shop_ochre = _make_mat(Color(0.82, 0.69, 0.48), 0.85)
-	_mat_shop_blue = _make_mat(Color(0.58, 0.70, 0.78), 0.85)
-	_mat_shop_cream = _make_mat(Color(0.84, 0.81, 0.74), 0.85)
-	_mat_shutter = _make_mat(Color(0.32, 0.35, 0.38), 0.65)
-	_mat_res_wall = _make_mat(Color(0.72, 0.66, 0.60), 0.9)
-	_mat_tree_trunk = _make_mat(Color(0.36, 0.25, 0.17), 0.95)
-	_mat_tree_leaf = _make_mat(Color(0.20, 0.44, 0.20), 0.9)
-	_mat_pole = _make_mat(Color(0.28, 0.30, 0.32), 0.7)
-
-func _make_mat(col: Color, rough: float) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = col
-	m.roughness = rough
-	return m
-
-func _add_box(parent: Node3D, node_name: String, pos: Vector3, size: Vector3, mat: Material, with_collision: bool = true) -> Node3D:
+func _add_box(parent: Node3D, node_name: String, pos: Vector3, size: Vector3, mat: Material, with_collision: bool = true, vis_end: float = 0.0) -> Node3D:
 	var container: Node3D
 	if with_collision:
 		var body := StaticBody3D.new()
@@ -79,6 +36,8 @@ func _add_box(parent: Node3D, node_name: String, pos: Vector3, size: Vector3, ma
 	box.size = size
 	mesh_inst.mesh = box
 	mesh_inst.material_override = mat
+	if vis_end > 0.0:
+		mesh_inst.visibility_range_end = vis_end
 	container.add_child(mesh_inst)
 	parent.add_child(container)
 	return container
@@ -113,178 +72,305 @@ func _add_cylinder(parent: Node3D, node_name: String, pos: Vector3, radius: floa
 	parent.add_child(container)
 	return container
 
+func _add_multimesh_box(parent: Node3D, node_name: String, size: Vector3, mat: Material, xforms: Array[Transform3D]) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.instance_count = xforms.size()
+	var box := BoxMesh.new()
+	box.size = size
+	mm.mesh = box
+	for i in range(xforms.size()):
+		mm.set_instance_transform(i, xforms[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = node_name
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	parent.add_child(mmi)
+
 func _build_roads_and_sidewalks() -> void:
 	var roads := get_node("Roads")
 	var sidewalks := get_node("Sidewalks")
 
-	# Main East-West Avenue (Janaki Mandir Plaza <-> Janak Chowk <-> Eastern Ponds)
-	_add_box(roads, "MainAvenue_EW", Vector3(40, 0.02, 0), Vector3(680, 0.04, 14), _mat_road, false)
-	# Main North-South Avenue (through Janak Chowk)
-	_add_box(roads, "MainAvenue_NS", Vector3(0, 0.02, 0), Vector3(14, 0.04, 680), _mat_road, false)
+	# Main Avenues & Pond Ring Road (exact Phase 6-9 coordinates preserved)
+	_add_box(roads, "MainAvenue_EW", Vector3(40, 0.02, 0), Vector3(680, 0.04, 14), JMats.mat_asphalt, false)
+	_add_box(roads, "MainAvenue_NS", Vector3(0, 0.02, 0), Vector3(14, 0.04, 680), JMats.mat_asphalt, false)
 
-	# Secondary Temple-Pond Ring Road (Ram Mandir / Dhanush Sagar / Ganga Sagar loop)
-	_add_box(roads, "PondRoad_North", Vector3(180, 0.02, 40), Vector3(280, 0.04, 10), _mat_road, false)
-	_add_box(roads, "PondRoad_South", Vector3(180, 0.02, 220), Vector3(280, 0.04, 10), _mat_road, false)
-	_add_box(roads, "PondRoad_West", Vector3(45, 0.02, 130), Vector3(10, 0.04, 190), _mat_road, false)
-	_add_box(roads, "PondRoad_East", Vector3(325, 0.02, 130), Vector3(10, 0.04, 190), _mat_road, false)
+	_add_box(roads, "PondRoad_North", Vector3(180, 0.02, 40), Vector3(280, 0.04, 10), JMats.mat_asphalt, false)
+	_add_box(roads, "PondRoad_South", Vector3(180, 0.02, 220), Vector3(280, 0.04, 10), JMats.mat_asphalt, false)
+	_add_box(roads, "PondRoad_West", Vector3(45, 0.02, 130), Vector3(10, 0.04, 190), JMats.mat_asphalt, false)
+	_add_box(roads, "PondRoad_East", Vector3(325, 0.02, 130), Vector3(10, 0.04, 190), JMats.mat_asphalt, false)
 
-	# Western Janaki Mandir Approach & Narrow Market Lanes
-	_add_box(roads, "JanakiApproach_NS", Vector3(-135, 0.02, -45), Vector3(10, 0.04, 170), _mat_road, false)
-	_add_box(roads, "MarketLane_North", Vector3(-70, 0.02, -130), Vector3(140, 0.04, 6), _mat_narrow_road, false)
-	_add_box(roads, "MarketLane_South", Vector3(-90, 0.02, 95), Vector3(180, 0.04, 6), _mat_narrow_road, false)
-	_add_box(roads, "BazaarAlley_01", Vector3(-75, 0.02, -45), Vector3(6, 0.04, 170), _mat_narrow_road, false)
+	_add_box(roads, "JanakiApproach_NS", Vector3(-135, 0.02, -45), Vector3(10, 0.04, 170), JMats.mat_asphalt, false)
+	_add_box(roads, "MarketLane_North", Vector3(-70, 0.02, -130), Vector3(140, 0.04, 6), JMats.mat_narrow_road, false)
+	_add_box(roads, "MarketLane_South", Vector3(-90, 0.02, 95), Vector3(180, 0.04, 6), JMats.mat_narrow_road, false)
+	_add_box(roads, "BazaarAlley_01", Vector3(-75, 0.02, -45), Vector3(6, 0.04, 170), JMats.mat_narrow_road, false)
 
-	# Raised Sidewalks along Main Avenues (visual + light step)
-	_add_box(sidewalks, "Sidewalk_EW_North", Vector3(40, 0.06, -9.0), Vector3(680, 0.12, 4.0), _mat_sidewalk, true)
-	_add_box(sidewalks, "Sidewalk_EW_South", Vector3(40, 0.06, 9.0), Vector3(680, 0.12, 4.0), _mat_sidewalk, true)
-	_add_box(sidewalks, "Sidewalk_NS_West", Vector3(-9.0, 0.06, 0), Vector3(4.0, 0.12, 680), _mat_sidewalk, true)
-	_add_box(sidewalks, "Sidewalk_NS_East", Vector3(9.0, 0.06, 0), Vector3(4.0, 0.12, 680), _mat_sidewalk, true)
+	# Dashed White Center Lane Markings (MultiMeshInstance3D!)
+	var dash_xf: Array[Transform3D] = []
+	for x in range(-260, 340, 12):
+		if absi(x) < 20 or absi(x - 45) < 10 or absi(x + 135) < 10:
+			continue
+		dash_xf.append(Transform3D(Basis.IDENTITY, Vector3(float(x), 0.045, 0.0)))
+	_add_multimesh_box(roads, "LaneDashes_EW", Vector3(4.5, 0.01, 0.22), JMats.mat_lane_white, dash_xf)
+
+	var dash_ns_xf: Array[Transform3D] = []
+	for z in range(-260, 260, 12):
+		if absi(z) < 20:
+			continue
+		dash_ns_xf.append(Transform3D(Basis.IDENTITY, Vector3(0.0, 0.045, float(z))))
+	_add_multimesh_box(roads, "LaneDashes_NS", Vector3(0.22, 0.01, 4.5), JMats.mat_lane_white, dash_ns_xf)
+
+	# Pedestrian Crosswalk Stripes near Janak Chowk & Signal Intersections (MultiMeshInstance3D!)
+	var zebra_xf: Array[Transform3D] = []
+	for z_off in [-4.5, -2.7, -0.9, 0.9, 2.7, 4.5]:
+		zebra_xf.append(Transform3D(Basis.IDENTITY, Vector3(-18.0, 0.046, z_off)))
+		zebra_xf.append(Transform3D(Basis.IDENTITY, Vector3(18.0, 0.046, z_off)))
+		zebra_xf.append(Transform3D(Basis.IDENTITY, Vector3(36.0, 0.046, z_off)))
+		zebra_xf.append(Transform3D(Basis.IDENTITY, Vector3(-126.0, 0.046, z_off)))
+	_add_multimesh_box(roads, "CrosswalkStripes", Vector3(2.8, 0.01, 0.7), JMats.mat_lane_white, zebra_xf)
+
+	# Drainage Grate Covers along road edges (MultiMeshInstance3D!)
+	var drain_xf: Array[Transform3D] = []
+	for x in range(-200, 280, 35):
+		if absi(x) < 20:
+			continue
+		drain_xf.append(Transform3D(Basis.IDENTITY, Vector3(float(x), 0.045, -6.5)))
+		drain_xf.append(Transform3D(Basis.IDENTITY, Vector3(float(x), 0.045, 6.5)))
+	_add_multimesh_box(roads, "DrainageCovers", Vector3(1.1, 0.015, 0.65), JMats.mat_drain, drain_xf)
+
+	# Raised Sidewalks + Curbs along Main Avenues
+	_add_box(sidewalks, "Sidewalk_EW_North", Vector3(40, 0.06, -9.0), Vector3(680, 0.12, 4.0), JMats.mat_sidewalk, true)
+	_add_box(sidewalks, "Sidewalk_EW_South", Vector3(40, 0.06, 9.0), Vector3(680, 0.12, 4.0), JMats.mat_sidewalk, true)
+	_add_box(sidewalks, "Sidewalk_NS_West", Vector3(-9.0, 0.06, 0), Vector3(4.0, 0.12, 680), JMats.mat_sidewalk, true)
+	_add_box(sidewalks, "Sidewalk_NS_East", Vector3(9.0, 0.06, 0), Vector3(4.0, 0.12, 680), JMats.mat_sidewalk, true)
+
+	_add_box(sidewalks, "Curb_EW_N", Vector3(40, 0.07, -7.1), Vector3(680, 0.14, 0.25), JMats.mat_curb, false)
+	_add_box(sidewalks, "Curb_EW_S", Vector3(40, 0.07, 7.1), Vector3(680, 0.14, 0.25), JMats.mat_curb, false)
 
 	# Open Plazas around Janaki Mandir & Janak Chowk
-	_add_box(sidewalks, "JanakiMandir_Plaza", Vector3(-179, 0.04, -40), Vector3(95, 0.08, 70), _mat_plaza, true)
-	_add_box(sidewalks, "JanakChowk_Plaza", Vector3(0, 0.03, 0), Vector3(32, 0.06, 32), _mat_plaza, false)
-
-func _build_landmarks() -> void:
-	var landmarks := get_node("Landmarks")
-
-	# 1. Janaki Mandir (~26.7304 N, 85.9257 E -> (-179, 0, -100))
-	var jm := Node3D.new()
-	jm.name = "JanakiMandir"
-	jm.position = Vector3(-179, 0, -100)
-	landmarks.add_child(jm)
-	_add_box(jm, "BasePlinth", Vector3(0, 1.0, 0), Vector3(62, 2.0, 50), _mat_janaki_white, true)
-	_add_box(jm, "MainPalaceBody", Vector3(0, 7.0, 0), Vector3(54, 10.0, 42), _mat_janaki_white, true)
-	_add_box(jm, "UpperGallery", Vector3(0, 14.0, 0), Vector3(36, 4.0, 28), _mat_janaki_white, true)
-	_add_cylinder(jm, "CentralDome", Vector3(0, 18.5, 0), 7.5, 5.0, _mat_janaki_white, false)
-	_add_cylinder(jm, "CentralSpire", Vector3(0, 22.5, 0), 1.2, 3.5, _mat_gold_accent, false)
-	for cx in [-24.0, 24.0]:
-		for cz in [-18.0, 18.0]:
-			_add_cylinder(jm, "CornerTurret", Vector3(cx, 13.5, cz), 2.8, 7.0, _mat_janaki_white, false)
-			_add_cylinder(jm, "TurretCap", Vector3(cx, 17.8, cz), 1.0, 2.0, _mat_gold_accent, false)
-	_add_box(jm, "EntranceGate", Vector3(0, 5.0, 23), Vector3(14, 10.0, 5), _mat_janaki_white, true)
-
-	# 2. Vivah Mandap (Southwest corner of Janaki Mandir complex -> (-215, 0, -70))
-	var vm := Node3D.new()
-	vm.name = "VivahMandap"
-	vm.position = Vector3(-215, 0, -70)
-	landmarks.add_child(vm)
-	_add_box(vm, "MandapPlinth", Vector3(0, 0.75, 0), Vector3(22, 1.5, 22), _mat_plaza, true)
-	for px in [-8.0, 8.0]:
-		for pz in [-8.0, 8.0]:
-			_add_box(vm, "MandapPillar", Vector3(px, 4.5, pz), Vector3(1.6, 6.0, 1.6), _mat_janaki_white, true)
-	_add_box(vm, "MandapRoofTier1", Vector3(0, 8.2, 0), Vector3(20, 1.8, 20), _mat_gold_accent, true)
-	_add_box(vm, "MandapRoofTier2", Vector3(0, 10.2, 0), Vector3(12, 2.2, 12), _mat_janaki_white, false)
-	_add_cylinder(vm, "MandapFinial", Vector3(0, 12.2, 0), 0.9, 2.0, _mat_gold_accent, false)
-
-	# 3. Ram Mandir (~26.7289 N, 85.9285 E -> (99, 0, 66)) - Nepali Pagoda style placeholder
-	var rm := Node3D.new()
-	rm.name = "RamMandir"
-	rm.position = Vector3(99, 0, 66)
-	landmarks.add_child(rm)
-	_add_box(rm, "PagodaPlinth", Vector3(0, 0.8, 0), Vector3(26, 1.6, 26), _mat_ghat, true)
-	_add_box(rm, "SanctumBase", Vector3(0, 4.6, 0), Vector3(16, 6.0, 16), _mat_brick_red, true)
-	_add_box(rm, "RoofTier1", Vector3(0, 8.2, 0), Vector3(22, 1.4, 22), _mat_pagoda_roof, true)
-	_add_box(rm, "UpperSanctum", Vector3(0, 10.6, 0), Vector3(11, 3.5, 11), _mat_brick_red, true)
-	_add_box(rm, "RoofTier2", Vector3(0, 13.0, 0), Vector3(16, 1.3, 16), _mat_pagoda_roof, false)
-	_add_box(rm, "RoofTier3", Vector3(0, 15.0, 0), Vector3(10, 1.2, 10), _mat_pagoda_roof, false)
-	_add_cylinder(rm, "PagodaGajur", Vector3(0, 16.8, 0), 0.8, 2.5, _mat_gold_accent, false)
-
-	# 4. Dhanush Sagar (~26.7281 N, 85.9283 E -> (80, 0, 155))
-	_build_pond(landmarks, "DhanushSagar", Vector3(80, 0, 155), Vector2(85, 60))
-
-	# 5. Ganga Sagar (~26.7283 N, 85.9302 E -> (268, 0, 133))
-	_build_pond(landmarks, "GangaSagar", Vector3(268, 0, 133), Vector2(105, 72))
-
-	# 6. Janak Chowk Monument (Approximate prototype center (0, 0, 0))
-	var jc := Node3D.new()
-	jc.name = "JanakChowk"
-	jc.position = Vector3(0, 0, 0)
-	landmarks.add_child(jc)
-	_add_cylinder(jc, "ChowkBase", Vector3(0, 0.4, 0), 4.5, 0.8, _mat_ghat, true)
-	_add_cylinder(jc, "ChowkPillar", Vector3(0, 3.0, 0), 1.4, 4.5, _mat_janaki_white, true)
-	_add_cylinder(jc, "ChowkCap", Vector3(0, 5.8, 0), 1.8, 1.0, _mat_gold_accent, false)
-
-func _build_pond(parent: Node3D, pond_name: String, pos: Vector3, dims: Vector2) -> void:
-	var pond := Node3D.new()
-	pond.name = pond_name
-	pond.position = pos
-	parent.add_child(pond)
-
-	# Lightweight water surface (no expensive real-time reflections)
-	_add_box(pond, "WaterSurface", Vector3(0, 0.04, 0), Vector3(dims.x, 0.08, dims.y), _mat_water, true)
-
-	# Stepped stone ghat walls on all 4 sides
-	var w := dims.x
-	var d := dims.y
-	var ghat_t := 5.0
-	_add_box(pond, "Ghat_North", Vector3(0, 0.35, -d * 0.5 - ghat_t * 0.5), Vector3(w + ghat_t * 2.0, 0.7, ghat_t), _mat_ghat, true)
-	_add_box(pond, "Ghat_South", Vector3(0, 0.35, d * 0.5 + ghat_t * 0.5), Vector3(w + ghat_t * 2.0, 0.7, ghat_t), _mat_ghat, true)
-	_add_box(pond, "Ghat_West", Vector3(-w * 0.5 - ghat_t * 0.5, 0.35, 0), Vector3(ghat_t, 0.7, d), _mat_ghat, true)
-	_add_box(pond, "Ghat_East", Vector3(w * 0.5 + ghat_t * 0.5, 0.35, 0), Vector3(ghat_t, 0.7, d), _mat_ghat, true)
+	_add_box(sidewalks, "JanakiMandir_Plaza", Vector3(-179, 0.04, -40), Vector3(95, 0.08, 70), JMats.mat_plaza, true)
+	_add_box(sidewalks, "JanakChowk_Plaza", Vector3(0, 0.03, 0), Vector3(32, 0.06, 32), JMats.mat_plaza, false)
 
 func _build_market_buildings() -> void:
 	var market := get_node("MarketBuildings")
-	var shop_mats := [_mat_shop_ochre, _mat_shop_blue, _mat_shop_cream]
 
-	# Commercial shop rows along MainAvenue_EW and BazaarAlley
-	var shop_positions := [
-		Vector3(-42, 0, 22), Vector3(-72, 0, 22), Vector3(-102, 0, 22),
-		Vector3(36, 0, -22), Vector3(66, 0, -22), Vector3(96, 0, -22),
-		Vector3(-42, 0, -22), Vector3(-72, 0, -22),
-		Vector3(-102, 0, -75), Vector3(-102, 0, -105),
-		Vector3(24, 0, 42), Vector3(24, 0, 72)
+	# 12 commercial blocks across 6 distinct shop categories:
+	# 0=Grocery, 1=Clothing, 2=Tea Shop, 3=Restaurant, 4=Electronics, 5=General Store
+	var shop_specs := [
+		[Vector3(-42, 0, 22), 0.0, 0, 20.0, 2],
+		[Vector3(-72, 0, 22), 0.0, 1, 22.0, 3],
+		[Vector3(-102, 0, 22), 0.0, 2, 18.0, 2],
+		[Vector3(36, 0, -22), PI, 3, 21.0, 3],
+		[Vector3(66, 0, -22), PI, 4, 20.0, 2],
+		[Vector3(96, 0, -22), PI, 5, 22.0, 2],
+		[Vector3(-42, 0, -22), PI, 1, 20.0, 3],
+		[Vector3(-72, 0, -22), PI, 3, 19.0, 2],
+		[Vector3(-102, 0, -75), PI * 0.5, 0, 18.0, 2],
+		[Vector3(-102, 0, -105), PI * 0.5, 2, 20.0, 2],
+		[Vector3(24, 0, 42), -PI * 0.5, 4, 20.0, 3],
+		[Vector3(24, 0, 72), -PI * 0.5, 5, 19.0, 2]
 	]
 
-	for i in shop_positions.size():
-		var p: Vector3 = shop_positions[i]
-		var mat: Material = shop_mats[i % shop_mats.size()]
-		var b_name := "ShopBlock_%02d" % (i + 1)
+	for i in shop_specs.size():
+		var spec: Array = shop_specs[i]
+		var pos: Vector3 = spec[0]
+		var yaw: float = spec[1]
+		var cat: int = spec[2]
+		var w: float = spec[3]
+		var stories: int = spec[4]
+
 		var shop := Node3D.new()
-		shop.name = b_name
-		shop.position = p
+		shop.name = "ShopBlock_%02d" % (i + 1)
+		shop.position = pos
+		shop.rotation.y = yaw
 		market.add_child(shop)
-		# Ground floor shutter band + upper painted facade
-		_add_box(shop, "GroundShops", Vector3(0, 1.8, 0), Vector3(20, 3.6, 14), _mat_shutter, true)
-		_add_box(shop, "UpperFloor", Vector3(0, 5.6, 0), Vector3(20, 4.0, 14), mat, true)
+
+		var depth := 14.0
+		var wall_mat := JMats.shop_wall_mats[cat]
+		var awn_mat := JMats.shop_awning_mats[cat]
+		var sign_mat := JMats.shop_sign_mats[cat]
+
+		# Ground floor shop + shutter / glass storefront (front faces -Z local)
+		_add_box(shop, "GroundBody", Vector3(0, 1.8, 0), Vector3(w, 3.6, depth), wall_mat, true)
+		_add_box(shop, "ShutterLeft", Vector3(-w * 0.25, 1.5, -depth * 0.5 - 0.05), Vector3(w * 0.36, 2.8, 0.12), JMats.mat_shutter, false, 165.0)
+		_add_box(shop, "StoreGlassRight", Vector3(w * 0.22, 1.55, -depth * 0.5 - 0.05), Vector3(w * 0.38, 2.5, 0.12), JMats.mat_glass, false, 165.0)
+		_add_box(shop, "ShopAwning", Vector3(0, 3.2, -depth * 0.5 - 0.8), Vector3(w * 0.92, 0.22, 1.6), awn_mat, false, 240.0)
+		_add_box(shop, "Signboard", Vector3(0, 3.9, -depth * 0.5 - 0.15), Vector3(w * 0.72, 0.85, 0.18), sign_mat, false, 220.0)
+
+		# Upper residential stories + windows + balconies + parapet
+		var upper_h := 3.4 * float(stories - 1)
+		_add_box(shop, "UpperBody", Vector3(0, 3.6 + upper_h * 0.5, 0), Vector3(w, upper_h, depth), wall_mat, true)
+		for st_idx in range(1, stories):
+			var fy := 3.6 + float(st_idx - 1) * 3.4 + 1.6
+			_add_box(shop, "Balcony_%d" % st_idx, Vector3(0, fy - 1.1, -depth * 0.5 - 0.55), Vector3(w * 0.75, 0.22, 1.1), JMats.mat_roof_concrete, false, 170.0)
+			_add_box(shop, "BalconyRail_%d" % st_idx, Vector3(0, fy - 0.55, -depth * 0.5 - 1.05), Vector3(w * 0.75, 0.85, 0.10), JMats.mat_railing, false, 150.0)
+			for wx in [-w * 0.28, 0.0, w * 0.28]:
+				_add_box(shop, "Win_%d_%d" % [st_idx, int(wx)], Vector3(wx, fy, -depth * 0.5 - 0.05), Vector3(1.8, 1.4, 0.10), JMats.mat_glass, false, 150.0)
+
+		var roof_y := 3.6 + upper_h
+		_add_box(shop, "RoofParapet", Vector3(0, roof_y + 0.35, 0), Vector3(w + 0.2, 0.7, depth + 0.2), JMats.mat_roof_concrete, false, 240.0)
+
+		# Exterior staircase on alternating shops
+		if i % 2 == 0:
+			_add_box(shop, "ExtStair", Vector3(w * 0.5 + 0.7, 2.2, 1.0), Vector3(1.2, 4.4, 4.2), JMats.mat_roof_concrete, true)
 
 func _build_residential_buildings() -> void:
 	var res := get_node("ResidentialBuildings")
-	var res_positions := [
-		Vector3(-155, 0, 65), Vector3(-125, 0, 65), Vector3(-95, 0, 65),
-		Vector3(-155, 0, 125), Vector3(-125, 0, 125),
-		Vector3(-45, 0, -155), Vector3(-75, 0, -155),
-		Vector3(165, 0, -45), Vector3(195, 0, -45), Vector3(225, 0, -45)
+	var res_specs := [
+		[Vector3(-155, 0, 65), 1, 16.0, 12.0, 0],
+		[Vector3(-125, 0, 65), 2, 15.0, 13.0, 1],
+		[Vector3(-95, 0, 65),  3, 17.0, 12.0, 2],
+		[Vector3(-155, 0, 125), 2, 16.0, 14.0, 3],
+		[Vector3(-125, 0, 125), 1, 14.0, 12.0, 0],
+		[Vector3(-45, 0, -155), 2, 16.0, 13.0, 1],
+		[Vector3(-75, 0, -155), 3, 15.0, 12.0, 2],
+		[Vector3(165, 0, -45), 2, 16.0, 13.0, 3],
+		[Vector3(195, 0, -45), 1, 15.0, 12.0, 0],
+		[Vector3(225, 0, -45), 2, 17.0, 13.0, 1]
 	]
 
-	for i in res_positions.size():
-		var p: Vector3 = res_positions[i]
-		var h := 6.0 if (i % 2 == 0) else 8.5
-		_add_box(res, "House_%02d" % (i + 1), Vector3(p.x, h * 0.5, p.z), Vector3(16, h, 13), _mat_res_wall, true)
+	for i in res_specs.size():
+		var sp: Array = res_specs[i]
+		var pos: Vector3 = sp[0]
+		var stories: int = sp[1]
+		var w: float = sp[2]
+		var d: float = sp[3]
+		var pal_idx: int = sp[4]
 
-	# Simple boundary walls along temple/residential edges
-	_add_box(res, "BoundaryWall_West", Vector3(-240, 1.2, 0), Vector3(1.0, 2.4, 220), _mat_res_wall, true)
-	_add_box(res, "BoundaryWall_South", Vector3(-110, 1.2, 155), Vector3(160, 2.4, 1.0), _mat_res_wall, true)
+		var house := Node3D.new()
+		house.name = "House_%02d" % (i + 1)
+		house.position = pos
+		res.add_child(house)
+
+		var h := 3.3 * float(stories)
+		var wall_mat := JMats.res_wall_mats[pal_idx]
+		_add_box(house, "Body", Vector3(0, h * 0.5, 0), Vector3(w, h, d), wall_mat, true)
+		_add_box(house, "FrontDoor", Vector3(0, 1.15, -d * 0.5 - 0.05), Vector3(1.4, 2.3, 0.12), JMats.mat_wood, false, 150.0)
+
+		for st_idx in range(stories):
+			var fy := float(st_idx) * 3.3 + 1.7
+			for wx in [-w * 0.28, w * 0.28]:
+				_add_box(house, "Win_%d_%d" % [st_idx, int(wx)], Vector3(wx, fy, -d * 0.5 - 0.05), Vector3(1.6, 1.3, 0.10), JMats.mat_glass, false, 150.0)
+			if st_idx >= 1:
+				_add_box(house, "Balcony_%d" % st_idx, Vector3(0, fy - 1.15, -d * 0.5 - 0.5), Vector3(w * 0.55, 0.2, 1.0), JMats.mat_roof_concrete, false, 165.0)
+
+		# Flat rooftop parapet + rooftop water tank (authentic Janakpur/Nepal detail!)
+		_add_box(house, "Parapet", Vector3(0, h + 0.35, 0), Vector3(w + 0.2, 0.7, d + 0.2), JMats.mat_roof_concrete, false, 240.0)
+		var tank_mat := JMats.mat_tank_black if (i % 2 == 0) else JMats.mat_tank_blue
+		var tank := _add_cylinder(house, "WaterTank", Vector3(w * 0.25, h + 0.9, d * 0.2), 0.75, 1.3, tank_mat, false)
+		(tank.get_child(0) as MeshInstance3D).visibility_range_end = 180.0
+
+		# Small walled courtyard on select houses
+		if i % 3 == 0:
+			_add_box(house, "CourtyardWall_L", Vector3(-w * 0.5, 1.0, -d * 0.5 - 3.0), Vector3(0.4, 2.0, 6.0), wall_mat, true)
+			_add_box(house, "CourtyardWall_R", Vector3(w * 0.5, 1.0, -d * 0.5 - 3.0), Vector3(0.4, 2.0, 6.0), wall_mat, true)
+
+	# Boundary walls
+	_add_box(res, "BoundaryWall_West", Vector3(-240, 1.2, 0), Vector3(1.0, 2.4, 220), JMats.res_wall_mats[0], true)
+	_add_box(res, "BoundaryWall_South", Vector3(-110, 1.2, 155), Vector3(160, 2.4, 1.0), JMats.res_wall_mats[2], true)
 
 func _build_street_furniture() -> void:
 	var furn := get_node("StreetFurniture")
 
-	# Lightweight streetlamps (geometry only, no extra GPU point lights)
-	for x in [-160, -100, -40, 40, 100, 160, 240]:
-		_add_cylinder(furn, "LampPost_%d" % x, Vector3(x, 3.0, -10.5), 0.14, 6.0, _mat_pole, false)
-		_add_box(furn, "LampHead_%d" % x, Vector3(x, 6.1, -9.8), Vector3(0.6, 0.25, 1.4), _mat_gold_accent, false)
+	# Streetlights & utility poles batched via MultiMeshInstance3D!
+	var pole_x := [-200, -160, -100, -40, 40, 100, 160, 240]
+	var post_xf: Array[Transform3D] = []
+	var arm_xf: Array[Transform3D] = []
+	var head_xf: Array[Transform3D] = []
+	for idx in pole_x.size():
+		var x: float = float(pole_x[idx])
+		post_xf.append(Transform3D(Basis.IDENTITY, Vector3(x, 3.2, -10.5)))
+		arm_xf.append(Transform3D(Basis.IDENTITY, Vector3(x, 6.3, -9.5)))
+		head_xf.append(Transform3D(Basis.IDENTITY, Vector3(x, 6.18, -8.7)))
+		if idx < pole_x.size() - 1:
+			var next_x: float = float(pole_x[idx + 1])
+			var span := next_x - x
+			_add_box(furn, "OverheadWire_%d" % idx, Vector3((x + next_x) * 0.5, 6.0, -10.5), Vector3(span, 0.04, 0.04), JMats.mat_wire, false, 140.0)
 
-	# Simple Terai trees around plazas & pond ghats
+	_add_multimesh_cyl(furn, "LampPosts", 0.13, 6.4, JMats.mat_pole, post_xf, 240.0)
+	_add_multimesh_box(furn, "LampArms", Vector3(0.22, 0.18, 2.0), JMats.mat_pole, arm_xf)
+	_add_multimesh_box(furn, "LampHeads", Vector3(0.55, 0.14, 0.8), JMats.mat_lamp_bulb, head_xf)
+
+	# Small Cultural Market / Flower Stalls (clear of sidewalks & roads!)
+	var stall_spots := [
+		[Vector3(-152, 0, -16), 0], # Flower stall near Janaki Mandir plaza
+		[Vector3(-142, 0, -16), 2], # Tea stall
+		[Vector3(-24, 0, 14), 1],   # Market stall near Janak Chowk
+		[Vector3(24, 0, 14), 3]     # Snack stall
+	]
+	for i in stall_spots.size():
+		var st_pos: Vector3 = stall_spots[i][0]
+		var cat: int = stall_spots[i][1]
+		var stall := Node3D.new()
+		stall.name = "StreetStall_%02d" % (i + 1)
+		stall.position = st_pos
+		furn.add_child(stall)
+		_add_box(stall, "Counter", Vector3(0, 0.55, 0), Vector3(2.8, 1.1, 1.4), JMats.mat_wood, true)
+		_add_box(stall, "Canopy", Vector3(0, 2.2, 0), Vector3(3.1, 0.18, 1.8), JMats.shop_awning_mats[cat], false)
+		_add_box(stall, "MithilaTrim", Vector3(0, 2.05, 0.92), Vector3(3.0, 0.22, 0.06), JMats.mat_mithila_band, false)
+
+	# Terai Peepal / Banyan Trees batched via MultiMeshInstance3D (colliders kept per trunk)
 	var tree_spots := [
-		Vector3(-130, 0, -12), Vector3(-130, 0, 12),
+		Vector3(-130, 0, -14), Vector3(-130, 0, 14),
 		Vector3(35, 0, 65), Vector3(145, 0, 120),
 		Vector3(210, 0, 120), Vector3(268, 0, 82),
-		Vector3(80, 0, 112), Vector3(-25, 0, -45)
+		Vector3(80, 0, 112), Vector3(-25, 0, -45),
+		Vector3(268, 0, 185), Vector3(80, 0, 198)
 	]
+	var trunk_xf: Array[Transform3D] = []
+	var canopy_xf: Array[Transform3D] = []
 	for i in tree_spots.size():
 		var t_pos: Vector3 = tree_spots[i]
-		var tree := Node3D.new()
-		tree.name = "Tree_%02d" % (i + 1)
-		tree.position = t_pos
-		furn.add_child(tree)
-		_add_cylinder(tree, "Trunk", Vector3(0, 2.0, 0), 0.35, 4.0, _mat_tree_trunk, true)
-		_add_box(tree, "Canopy", Vector3(0, 5.2, 0), Vector3(4.2, 3.4, 4.2), _mat_tree_leaf, false)
+		trunk_xf.append(Transform3D(Basis.IDENTITY, t_pos + Vector3(0, 2.0, 0)))
+		canopy_xf.append(Transform3D(Basis.IDENTITY, t_pos + Vector3(0, 5.2, 0)))
+		var col_body := StaticBody3D.new()
+		col_body.name = "TreeCol_%02d" % (i + 1)
+		col_body.collision_layer = 1
+		col_body.collision_mask = 0
+		col_body.position = t_pos + Vector3(0, 2.0, 0)
+		var col := CollisionShape3D.new()
+		var shp := CylinderShape3D.new()
+		shp.radius = 0.36
+		shp.height = 4.0
+		col.shape = shp
+		col_body.add_child(col)
+		furn.add_child(col_body)
+
+	_add_multimesh_cyl(furn, "TreeTrunks", 0.36, 4.0, JMats.mat_tree_trunk, trunk_xf, 260.0)
+	var mm_can := MultiMesh.new()
+	mm_can.transform_format = MultiMesh.TRANSFORM_3D
+	mm_can.instance_count = canopy_xf.size()
+	var sph := SphereMesh.new()
+	sph.radius = 2.6
+	sph.height = 3.8
+	sph.radial_segments = 10
+	sph.rings = 6
+	mm_can.mesh = sph
+	for i in range(canopy_xf.size()):
+		mm_can.set_instance_transform(i, canopy_xf[i])
+	var mmi_can := MultiMeshInstance3D.new()
+	mmi_can.name = "TreeCanopies"
+	mmi_can.multimesh = mm_can
+	mmi_can.material_override = JMats.mat_tree_leaf
+	mmi_can.visibility_range_end = 280.0
+	furn.add_child(mmi_can)
+
+func _add_multimesh_cyl(parent: Node3D, node_name: String, radius: float, height: float, mat: Material, xforms: Array[Transform3D], vis_end: float = 0.0) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.instance_count = xforms.size()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = radius
+	cyl.bottom_radius = radius
+	cyl.height = height
+	cyl.radial_segments = 8
+	mm.mesh = cyl
+	for i in range(xforms.size()):
+		mm.set_instance_transform(i, xforms[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = node_name
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	if vis_end > 0.0:
+		mmi.visibility_range_end = vis_end
+	parent.add_child(mmi)

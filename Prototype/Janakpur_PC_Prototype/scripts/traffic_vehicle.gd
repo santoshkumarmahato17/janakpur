@@ -1,12 +1,12 @@
 extends CharacterBody3D
 
 const VehicleMeshBuilder := preload("res://scripts/vehicle_mesh_builder.gd")
+const JMats := preload("res://scripts/janakpur_materials.gd")
 ## Deterministic AI traffic vehicle with state machine:
 ## IDLE, ACCELERATING, CRUISING, BRAKING, STOPPED, TURNING, WAITING.
-## Supports Sedan, Hatchback, and Delivery types, forward obstacle/pedestrian/vehicle
-## detection, traffic signal compliance, and stuck recovery.
+## Supports Sedan, Hatchback, Delivery, Motorcycle, and E-Rickshaw types.
 
-enum VehicleType { SEDAN, HATCHBACK, DELIVERY }
+enum VehicleType { SEDAN, HATCHBACK, DELIVERY, MOTORCYCLE, ERICKSHAW }
 enum AIState { IDLE, ACCELERATING, CRUISING, BRAKING, STOPPED, TURNING, WAITING }
 
 @export var cruise_speed: float = 10.5
@@ -50,27 +50,46 @@ func configure_vehicle(id_str: String, v_type: VehicleType, body_mat: Material, 
 	_paint_mat = body_mat as StandardMaterial3D
 	_tail_mat = VehicleMeshBuilder.make_taillight_material()
 	_rev_mat = VehicleMeshBuilder.make_reverselight_material()
+	JMats.ensure_initialized()
 
-	var type_key := "SEDAN"
-	match v_type:
-		VehicleType.SEDAN:
-			cruise_speed = 11.0
-			type_key = "SEDAN"
-		VehicleType.HATCHBACK:
-			cruise_speed = 10.0
-			type_key = "HATCHBACK"
-		VehicleType.DELIVERY:
-			cruise_speed = 8.8
-			type_key = "DELIVERY"
+	if v_type == VehicleType.MOTORCYCLE:
+		cruise_speed = 12.0
+		wheel_fr.visible = false
+		wheel_rr.visible = false
+		VehicleMeshBuilder.populate_motorcycle(
+			visuals_root, wheel_fl, wheel_rl,
+			_paint_mat, VehicleMeshBuilder.mat_headlight, _tail_mat, _rev_mat
+		)
+	elif v_type == VehicleType.ERICKSHAW:
+		cruise_speed = 7.8
+		wheel_fr.visible = false
+		var canopy_mat := VehicleMeshBuilder.make_paint_material(Color(0.92, 0.78, 0.20))
+		VehicleMeshBuilder.populate_erickshaw(
+			visuals_root, wheel_fl, wheel_rl, wheel_rr,
+			_paint_mat, canopy_mat, JMats.mat_mithila_band,
+			VehicleMeshBuilder.mat_headlight, _tail_mat, _rev_mat
+		)
+	else:
+		var type_key := "SEDAN"
+		match v_type:
+			VehicleType.SEDAN:
+				cruise_speed = 11.0
+				type_key = "SEDAN"
+			VehicleType.HATCHBACK:
+				cruise_speed = 10.0
+				type_key = "HATCHBACK"
+			VehicleType.DELIVERY:
+				cruise_speed = 8.8
+				type_key = "DELIVERY"
 
-	VehicleMeshBuilder.populate_detailed_vehicle(
-		visuals_root,
-		[wheel_fl, wheel_fr, wheel_rl, wheel_rr],
-		type_key,
-		_paint_mat,
-		_tail_mat,
-		_rev_mat
-	)
+		VehicleMeshBuilder.populate_detailed_vehicle(
+			visuals_root,
+			[wheel_fl, wheel_fr, wheel_rl, wheel_rr],
+			type_key,
+			_paint_mat,
+			_tail_mat,
+			_rev_mat
+		)
 
 func assign_route(points: PackedVector3Array, start_idx: int, signal_nodes: Array[Node3D]) -> void:
 	_route_points = points

@@ -346,12 +346,55 @@ static func populate_detailed_vehicle(
 	if v_type != "DELIVERY":
 		_add_box(visuals_root, "RearBench", Vector3(0, 0.82, 0.68), Vector3(1.22, 0.54, 0.44), mat_interior)
 
+	# Phase 11 Optimization: Merge static sub-meshes by shared material (keeps lights separate)
+	_merge_static_parts(visuals_root, [tail_l, tail_r, rev_l, rev_r])
+
 	return {
 		"taillight_l": tail_l,
 		"taillight_r": tail_r,
 		"reverselight_l": rev_l,
 		"reverselight_r": rev_r
 	}
+
+static func _merge_static_parts(root: Node3D, exclude: Array) -> void:
+	var groups: Dictionary = {}
+	var to_remove: Array[Node] = []
+	for child in root.get_children():
+		if not (child is MeshInstance3D):
+			continue
+		if child in exclude or child.name == "SculptedBody":
+			continue
+		var mi := child as MeshInstance3D
+		var mat := mi.material_override
+		if mat == null or mi.mesh == null:
+			continue
+		if not groups.has(mat):
+			groups[mat] = []
+		(groups[mat] as Array).append(mi)
+
+	var idx := 0
+	for mat: Material in groups.keys():
+		var list: Array = groups[mat]
+		if list.size() <= 1:
+			continue
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for mi: MeshInstance3D in list:
+			st.append_from(mi.mesh, 0, mi.transform)
+			to_remove.append(mi)
+		var merged := MeshInstance3D.new()
+		merged.name = "MergedGroup_%d" % idx
+		idx += 1
+		merged.mesh = st.commit()
+		merged.material_override = mat
+		if mat == mat_interior or mat == mat_chrome:
+			merged.visibility_range_end = 110.0
+		else:
+			merged.visibility_range_end = 280.0
+		root.add_child(merged)
+
+	for n: Node in to_remove:
+		n.queue_free()
 
 static func _build_wheel_mesh(wheel_node: Node3D, side_sign: float) -> void:
 	var spin_hub := Node3D.new()
@@ -365,48 +408,43 @@ static func _build_wheel_mesh(wheel_node: Node3D, side_sign: float) -> void:
 	tire_cyl.top_radius = 0.36
 	tire_cyl.bottom_radius = 0.36
 	tire_cyl.height = 0.24
-	tire_cyl.radial_segments = 20
+	tire_cyl.radial_segments = 16
 	tire.mesh = tire_cyl
 	tire.material_override = mat_rubber
 	tire.rotation.z = PI * 0.5
+	tire.visibility_range_end = 260.0
 	spin_hub.add_child(tire)
 
-	# Metallic alloy rim disc
-	var rim := MeshInstance3D.new()
-	rim.name = "AlloyRim"
+	# Merge AlloyRim + HubCap + 5 Spokes into 1 ArrayMesh (1 draw call instead of 7!)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
 	var rim_cyl := CylinderMesh.new()
 	rim_cyl.top_radius = 0.22
 	rim_cyl.bottom_radius = 0.22
 	rim_cyl.height = 0.255
-	rim_cyl.radial_segments = 16
-	rim.mesh = rim_cyl
-	rim.material_override = mat_rim
-	rim.rotation.z = PI * 0.5
-	spin_hub.add_child(rim)
+	rim_cyl.radial_segments = 14
+	st.append_from(rim_cyl, 0, Transform3D(Basis(Vector3.FORWARD, PI * 0.5), Vector3.ZERO))
 
-	# Center hubcap + 5-spoke star detail on outer face
-	var hub := MeshInstance3D.new()
-	hub.name = "HubCap"
 	var hub_cyl := CylinderMesh.new()
 	hub_cyl.top_radius = 0.06
 	hub_cyl.bottom_radius = 0.06
 	hub_cyl.height = 0.27
-	hub_cyl.radial_segments = 10
-	hub.mesh = hub_cyl
-	hub.material_override = mat_chrome
-	hub.rotation.z = PI * 0.5
-	spin_hub.add_child(hub)
+	hub_cyl.radial_segments = 8
+	st.append_from(hub_cyl, 0, Transform3D(Basis(Vector3.FORWARD, PI * 0.5), Vector3.ZERO))
 
+	var spoke_box := BoxMesh.new()
+	spoke_box.size = Vector3(0.03, 0.36, 0.04)
 	for s in range(5):
-		var spoke := MeshInstance3D.new()
-		spoke.name = "Spoke_%d" % s
-		var spoke_box := BoxMesh.new()
-		spoke_box.size = Vector3(0.03, 0.36, 0.04)
-		spoke.mesh = spoke_box
-		spoke.material_override = mat_chrome
-		spoke.position = Vector3(side_sign * 0.125, 0, 0)
-		spoke.rotation.x = float(s) * (TAU / 5.0)
-		spin_hub.add_child(spoke)
+		var rot := Basis(Vector3.RIGHT, float(s) * (TAU / 5.0))
+		st.append_from(spoke_box, 0, Transform3D(rot, Vector3(side_sign * 0.125, 0, 0)))
+
+	var rim_merged := MeshInstance3D.new()
+	rim_merged.name = "MergedAlloyRim"
+	rim_merged.mesh = st.commit()
+	rim_merged.material_override = mat_rim
+	rim_merged.visibility_range_end = 110.0
+	spin_hub.add_child(rim_merged)
 
 static func _add_box(parent: Node3D, node_name: String, pos: Vector3, size: Vector3, mat: Material) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
@@ -432,3 +470,216 @@ static func _add_cylinder(parent: Node3D, node_name: String, pos: Vector3, radiu
 	m.position = pos
 	parent.add_child(m)
 	return m
+
+static func _build_custom_wheel(wheel_node: Node3D, radius: float, width: float) -> void:
+	var spin_hub := Node3D.new()
+	spin_hub.name = "SpinHub"
+	wheel_node.add_child(spin_hub)
+
+	var tire := MeshInstance3D.new()
+	tire.name = "Tire"
+	var tire_cyl := CylinderMesh.new()
+	tire_cyl.top_radius = radius
+	tire_cyl.bottom_radius = radius
+	tire_cyl.height = width
+	tire_cyl.radial_segments = 16
+	tire.mesh = tire_cyl
+	tire.material_override = mat_rubber
+	tire.rotation.z = PI * 0.5
+	tire.visibility_range_end = 240.0
+	spin_hub.add_child(tire)
+
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rim_cyl := CylinderMesh.new()
+	rim_cyl.top_radius = radius * 0.62
+	rim_cyl.bottom_radius = radius * 0.62
+	rim_cyl.height = width + 0.015
+	rim_cyl.radial_segments = 12
+	st.append_from(rim_cyl, 0, Transform3D(Basis(Vector3.FORWARD, PI * 0.5), Vector3.ZERO))
+
+	var spoke_box := BoxMesh.new()
+	spoke_box.size = Vector3(width + 0.025, radius * 1.12, 0.03)
+	for s in range(5):
+		var rot := Basis(Vector3.RIGHT, float(s) * (TAU / 5.0))
+		st.append_from(spoke_box, 0, Transform3D(rot, Vector3.ZERO))
+
+	var rim_merged := MeshInstance3D.new()
+	rim_merged.name = "MergedRim"
+	rim_merged.mesh = st.commit()
+	rim_merged.material_override = mat_rim
+	rim_merged.visibility_range_end = 100.0
+	spin_hub.add_child(rim_merged)
+
+static func populate_motorcycle(
+		visuals_root: Node3D,
+		wheel_f: Node3D,
+		wheel_r: Node3D,
+		paint_mat: StandardMaterial3D,
+		head_mat: StandardMaterial3D,
+		tail_mat: StandardMaterial3D,
+		rev_mat: StandardMaterial3D
+	) -> void:
+	ensure_shared_materials()
+	for c in visuals_root.get_children():
+		c.queue_free()
+	for w: Node3D in [wheel_f, wheel_r]:
+		for c in w.get_children():
+			c.queue_free()
+
+	# Two grounded wheels (radius = 0.31m)
+	wheel_f.position = Vector3(0, 0.31, -0.68)
+	wheel_r.position = Vector3(0, 0.31, 0.68)
+	_build_custom_wheel(wheel_f, 0.31, 0.13)
+	_build_custom_wheel(wheel_r, 0.31, 0.15)
+
+	# Front & Rear Fenders
+	var f_fender := _add_cylinder(visuals_root, "FrontFender", Vector3(0, 0.50, -0.68), 0.34, 0.15, paint_mat)
+	f_fender.rotation.z = PI * 0.5
+	f_fender.scale = Vector3(0.65, 1.0, 0.85)
+	var r_fender := _add_cylinder(visuals_root, "RearFender", Vector3(0, 0.55, 0.72), 0.34, 0.16, mat_bumper)
+	r_fender.rotation.z = PI * 0.5
+	r_fender.scale = Vector3(0.65, 1.0, 0.85)
+
+	# Tubular Frame & Swingarm
+	var down_tube := _add_cylinder(visuals_root, "DownTube", Vector3(0, 0.56, -0.26), 0.035, 0.58, mat_grille)
+	down_tube.rotation.x = deg_to_rad(32.0)
+	var spine := _add_cylinder(visuals_root, "SpineFrame", Vector3(0, 0.72, 0.05), 0.04, 0.75, mat_grille)
+	spine.rotation.x = deg_to_rad(82.0)
+	for sx in [-0.11, 0.11]:
+		var sw := _add_box(visuals_root, "Swingarm_%d" % int(sx * 100), Vector3(sx, 0.34, 0.42), Vector3(0.04, 0.06, 0.56), mat_rim)
+		sw.rotation.x = deg_to_rad(8.0)
+
+	# Engine Block + Cooling Fins + Chrome Exhaust Muffler
+	_add_box(visuals_root, "EngineBlock", Vector3(0, 0.44, -0.05), Vector3(0.28, 0.28, 0.34), mat_rim)
+	_add_box(visuals_root, "EngineHead", Vector3(0, 0.60, -0.08), Vector3(0.24, 0.12, 0.22), mat_grille)
+	var ex_pipe := _add_cylinder(visuals_root, "ExhaustPipe", Vector3(0.16, 0.33, 0.12), 0.032, 0.55, mat_chrome)
+	ex_pipe.rotation.x = deg_to_rad(88.0)
+	var muffler := _add_cylinder(visuals_root, "ExhaustMuffler", Vector3(0.18, 0.36, 0.55), 0.055, 0.48, mat_chrome)
+	muffler.rotation.x = deg_to_rad(82.0)
+
+	# Sculpted Fuel Tank (lofted ArrayMesh)
+	var tank_stations := [
+		[-0.38, 0.68, 0.78, 0.86, 0.08, 0.14, 0.10],
+		[-0.18, 0.68, 0.82, 0.94, 0.12, 0.20, 0.14],
+		[0.06,  0.66, 0.78, 0.86, 0.10, 0.16, 0.11]
+	]
+	var tank_mi := MeshInstance3D.new()
+	tank_mi.name = "FuelTank"
+	tank_mi.mesh = build_lofted_body(tank_stations)
+	tank_mi.material_override = paint_mat
+	visuals_root.add_child(tank_mi)
+
+	# Contoured Rider & Pillion Seat
+	_add_box(visuals_root, "RiderSeat", Vector3(0, 0.76, 0.26), Vector3(0.26, 0.10, 0.36), mat_interior)
+	var pil := _add_box(visuals_root, "PillionSeat", Vector3(0, 0.81, 0.56), Vector3(0.24, 0.10, 0.32), mat_interior)
+	pil.rotation.x = deg_to_rad(8.0)
+
+	# Angled Front Forks + Handlebars + Grips + Mirrors
+	for sx in [-0.11, 0.11]:
+		var fork := _add_cylinder(visuals_root, "Fork_%d" % int(sx * 100), Vector3(sx, 0.64, -0.52), 0.028, 0.76, mat_chrome)
+		fork.rotation.x = deg_to_rad(-24.0)
+	_add_cylinder(visuals_root, "Handlebar", Vector3(0, 0.98, -0.38), 0.02, 0.66, mat_rim).rotation.z = PI * 0.5
+	for sx in [-0.30, 0.30]:
+		_add_cylinder(visuals_root, "Grip_%d" % int(sx * 10), Vector3(sx, 0.98, -0.38), 0.026, 0.12, mat_rubber).rotation.z = PI * 0.5
+		_add_cylinder(visuals_root, "MirrorStalk_%d" % int(sx * 10), Vector3(sx * 0.85, 1.05, -0.38), 0.012, 0.14, mat_grille)
+		_add_box(visuals_root, "Mirror_%d" % int(sx * 10), Vector3(sx * 0.95, 1.12, -0.38), Vector3(0.11, 0.07, 0.03), mat_grille)
+
+	# Footrests
+	for sx in [-0.20, 0.20]:
+		_add_box(visuals_root, "Footrest_%d" % int(sx * 10), Vector3(sx, 0.34, 0.08), Vector3(0.14, 0.03, 0.05), mat_rubber)
+
+	# Headlight, Taillight, Indicators, Rear Plate
+	_add_cylinder(visuals_root, "HeadlightHousing", Vector3(0, 0.88, -0.54), 0.10, 0.12, mat_grille).rotation.x = PI * 0.5
+	var hl := _add_cylinder(visuals_root, "HeadlightLens", Vector3(0, 0.88, -0.60), 0.085, 0.03, head_mat)
+	hl.rotation.x = PI * 0.5
+	var tl := _add_box(visuals_root, "Taillight", Vector3(0, 0.78, 0.90), Vector3(0.16, 0.07, 0.05), tail_mat)
+	var rv := _add_box(visuals_root, "ReverseStub", Vector3(0, 0.72, 0.90), Vector3(0.08, 0.03, 0.03), rev_mat)
+	for sx in [-0.14, 0.14]:
+		_add_box(visuals_root, "FrontInd_%d" % int(sx * 10), Vector3(sx, 0.84, -0.52), Vector3(0.06, 0.04, 0.05), mat_indicator)
+		_add_box(visuals_root, "RearInd_%d" % int(sx * 10), Vector3(sx, 0.76, 0.90), Vector3(0.06, 0.04, 0.05), mat_indicator)
+	_add_box(visuals_root, "RearPlate", Vector3(0, 0.62, 0.94), Vector3(0.20, 0.10, 0.02), mat_plate)
+
+	_merge_static_parts(visuals_root, [hl, tl, rv])
+
+static func populate_erickshaw(
+		visuals_root: Node3D,
+		wheel_f: Node3D,
+		wheel_rl: Node3D,
+		wheel_rr: Node3D,
+		paint_mat: StandardMaterial3D,
+		canopy_mat: StandardMaterial3D,
+		mithila_mat: StandardMaterial3D,
+		head_mat: StandardMaterial3D,
+		tail_mat: StandardMaterial3D,
+		rev_mat: StandardMaterial3D
+	) -> void:
+	ensure_shared_materials()
+	for c in visuals_root.get_children():
+		c.queue_free()
+	for w: Node3D in [wheel_f, wheel_rl, wheel_rr]:
+		for c in w.get_children():
+			c.queue_free()
+
+	# Three grounded wheels (radius = 0.24m)
+	wheel_f.position = Vector3(0, 0.24, -1.05)
+	wheel_rl.position = Vector3(-0.62, 0.24, 0.85)
+	wheel_rr.position = Vector3(0.62, 0.24, 0.85)
+	_build_custom_wheel(wheel_f, 0.24, 0.14)
+	_build_custom_wheel(wheel_rl, 0.24, 0.15)
+	_build_custom_wheel(wheel_rr, 0.24, 0.15)
+
+	# Front cowling (sculpted lofted nose)
+	var cowl_stations := [
+		[-1.22, 0.30, 0.68, 0.88, 0.22, 0.30, 0.24],
+		[-0.95, 0.28, 0.82, 1.02, 0.34, 0.44, 0.36],
+		[-0.65, 0.28, 0.86, 1.06, 0.42, 0.50, 0.40]
+	]
+	var cowl_mi := MeshInstance3D.new()
+	cowl_mi.name = "FrontCowling"
+	cowl_mi.mesh = build_lofted_body(cowl_stations)
+	cowl_mi.material_override = paint_mat
+	visuals_root.add_child(cowl_mi)
+
+	# Front fork & mudguard
+	_add_cylinder(visuals_root, "FrontFork", Vector3(0, 0.54, -1.00), 0.04, 0.60, mat_grille).rotation.x = deg_to_rad(-16.0)
+	_add_box(visuals_root, "FrontMudguard", Vector3(0, 0.48, -1.05), Vector3(0.20, 0.06, 0.46), paint_mat)
+	_add_cylinder(visuals_root, "Handlebar", Vector3(0, 1.08, -0.78), 0.02, 0.58, mat_rim).rotation.z = PI * 0.5
+
+	# Tinted Windshield
+	var ws := _add_box(visuals_root, "Windshield", Vector3(0, 1.36, -0.82), Vector3(0.84, 0.58, 0.04), mat_glass)
+	ws.rotation.x = deg_to_rad(18.0)
+
+	# Chassis Floorboard + Rear Passenger Compartment + Driver & Passenger Seats
+	_add_box(visuals_root, "FloorPlatform", Vector3(0, 0.30, 0.15), Vector3(1.16, 0.10, 1.95), mat_bumper)
+	_add_box(visuals_root, "DriverSeat", Vector3(0, 0.64, -0.35), Vector3(0.46, 0.32, 0.38), mat_interior)
+	_add_box(visuals_root, "DriverBackrest", Vector3(0, 0.88, -0.18), Vector3(0.44, 0.34, 0.08), mat_interior)
+
+	# Rear passenger compartment walls (open rear entrance) + facing benches
+	for sx in [-0.56, 0.56]:
+		_add_box(visuals_root, "SideBody_%d" % int(sx * 10), Vector3(sx, 0.62, 0.62), Vector3(0.08, 0.56, 1.15), paint_mat)
+	_add_box(visuals_root, "PassengerBench_F", Vector3(0, 0.58, 0.25), Vector3(0.98, 0.26, 0.36), mat_interior)
+	_add_box(visuals_root, "PassengerBench_R", Vector3(0, 0.58, 0.92), Vector3(0.98, 0.26, 0.36), mat_interior)
+	_add_box(visuals_root, "RearStep", Vector3(0, 0.24, 1.18), Vector3(0.90, 0.06, 0.18), mat_rim)
+
+	# Canopy Roof + 4 Corner Supports + Mithila Decorative Trim
+	for px in [-0.52, 0.52]:
+		_add_cylinder(visuals_root, "FrontPillar_%d" % int(px * 10), Vector3(px, 1.32, -0.68), 0.025, 0.88, mat_rim)
+		_add_cylinder(visuals_root, "RearPillar_%d" % int(px * 10), Vector3(px, 1.32, 1.12), 0.025, 0.88, mat_rim)
+	_add_box(visuals_root, "RoofCanopy", Vector3(0, 1.78, 0.22), Vector3(1.18, 0.10, 2.05), canopy_mat)
+	_add_box(visuals_root, "RoofCrown", Vector3(0, 1.86, 0.22), Vector3(0.96, 0.08, 1.82), canopy_mat)
+	_add_box(visuals_root, "MithilaTrim_L", Vector3(-0.60, 1.74, 0.22), Vector3(0.03, 0.12, 2.02), mithila_mat)
+	_add_box(visuals_root, "MithilaTrim_R", Vector3(0.60, 1.74, 0.22), Vector3(0.03, 0.12, 2.02), mithila_mat)
+
+	# Headlight, Indicators, Brake/Reverse Lights, Number Plates
+	var hl := _add_cylinder(visuals_root, "Headlight", Vector3(0, 0.72, -1.23), 0.09, 0.04, head_mat)
+	hl.rotation.x = PI * 0.5
+	for sx in [-0.26, 0.26]:
+		_add_box(visuals_root, "FrontInd_%d" % int(sx * 10), Vector3(sx, 0.72, -1.20), Vector3(0.08, 0.06, 0.05), mat_indicator)
+	var tl := _add_box(visuals_root, "Taillight_L", Vector3(-0.46, 0.56, 1.20), Vector3(0.16, 0.08, 0.04), tail_mat)
+	var tr := _add_box(visuals_root, "Taillight_R", Vector3(0.46, 0.56, 1.20), Vector3(0.16, 0.08, 0.04), tail_mat)
+	var rv := _add_box(visuals_root, "ReverseLight", Vector3(0.0, 0.48, 1.20), Vector3(0.14, 0.06, 0.04), rev_mat)
+	_add_box(visuals_root, "Plate_F", Vector3(0, 0.48, -1.23), Vector3(0.26, 0.09, 0.02), mat_plate)
+	_add_box(visuals_root, "Plate_R", Vector3(0, 0.40, 1.20), Vector3(0.26, 0.09, 0.02), mat_plate)
+
+	_merge_static_parts(visuals_root, [hl, tl, tr, rv])
