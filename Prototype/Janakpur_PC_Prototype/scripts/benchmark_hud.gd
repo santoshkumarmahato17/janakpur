@@ -49,6 +49,15 @@ var _nav_mgr: Node3D = null
 var _map_mgr: Node3D = null
 var _auto_p17_test: bool = false
 var _auto_p17_vis: bool = false
+var _auto_p18_soak: bool = false
+var _auto_p19_test: bool = false
+var _auto_p19_cross: bool = false
+var _auto_p20_test: bool = false
+var _p19_elapsed: float = 0.0
+var _p18_elapsed: float = 0.0
+var _p18_stage: int = 0
+var _p18_mem_start: float = 0.0
+var _p18_ok: bool = false
 var _p17_elapsed: float = 0.0
 var _p17_stage: int = 0
 var _p17_toggle_ok: bool = false
@@ -226,6 +235,27 @@ func _ready() -> void:
 		_auto_p17_vis = true
 		DirAccess.make_dir_recursive_absolute("D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Phase17/")
 		print("PHASE17_VISUALS_START")
+	elif "--auto-phase18-soak" in OS.get_cmdline_user_args():
+		_auto_p18_soak = true
+		print("PHASE18_SOAK_START")
+	elif "--auto-phase19-test" in OS.get_cmdline_user_args():
+		_auto_p19_test = true
+		print("PHASE19_TEST_START")
+	elif "--auto-phase19-cross-load" in OS.get_cmdline_user_args():
+		_auto_p19_cross = true
+		print("PHASE19_CROSS_LOAD_START")
+	elif "--auto-phase20-test" in OS.get_cmdline_user_args():
+		_auto_p20_test = true
+		print("PHASE20_TEST_START")
+
+	call_deferred("_apply_startup_settings_and_save")
+
+func _apply_startup_settings_and_save() -> void:
+	if Engine.has_singleton("SettingsManager") or get_node_or_null("/root/SettingsManager"):
+		SettingsManager.apply_to_world(_world)
+	if get_node_or_null("/root/SaveManager") and SaveManager.has_pending_load:
+		SaveManager.has_pending_load = false
+		SaveManager.apply_world_state(_world, SaveManager.pending_load_data)
 
 func _process(delta: float) -> void:
 	var fps := Engine.get_frames_per_second()
@@ -318,6 +348,14 @@ func _process(delta: float) -> void:
 		_run_phase17_tests(delta, fps, frame_ms, mem_mb)
 	elif _auto_p17_vis and _map_mgr and _nav_mgr:
 		_run_phase17_visual_captures()
+	elif _auto_p18_soak and _player and _mission_mgr and _map_mgr:
+		_run_phase18_soak(delta, fps, frame_ms, mem_mb)
+	elif _auto_p19_test and _player and _mission_mgr:
+		_run_phase19_tests(delta, fps, frame_ms, mem_mb)
+	elif _auto_p19_cross and _player and _mission_mgr:
+		_run_phase19_cross_load(delta)
+	elif _auto_p20_test:
+		_run_phase20_tests(delta, fps, frame_ms, mem_mb)
 
 func _run_phase9_tests(delta: float, fps: int, frame_ms: float, mem_mb: float) -> void:
 	_elapsed += delta
@@ -1248,3 +1286,280 @@ func _run_phase17_visual_captures() -> void:
 		print("PHASE17_VISUALS_END")
 		get_tree().quit(0)
 	_vis_step += 1
+
+func _run_phase18_soak(delta: float, fps: int, frame_ms: float, mem_mb: float) -> void:
+	_p18_elapsed += delta
+	if _p18_elapsed >= 1.0 and fps > 0:
+		_fps_samples.append(float(fps))
+
+	var deepak: Node3D = _mission_mgr._find_npc_by_name("Deepak")
+	var kavita: Node3D = _mission_mgr._find_npc_by_name("Kavita")
+
+	match _p18_stage:
+		0:
+			_p18_mem_start = mem_mb
+			# Start walking & mission
+			_player.set_scripted_movement(true, Vector2(0, -1), true)
+			if deepak:
+				_mission_mgr.accept_mission_from_npc("Deepak")
+			_p18_stage = 1
+		1:
+			if _p18_elapsed >= 4.0:
+				# Collect package, enter Car, drive along Main Avenue, switch weather to LIGHT_RAIN
+				_player.set_scripted_movement(false)
+				_player.global_position = Vector3(-21.5, 1.0, 13.5)
+				_mission_mgr.try_collect_nearby_package()
+				if _car:
+					_player.current_vehicle = _car
+					_car.enter_vehicle(_player)
+					_car._scripted_active = true
+					_car._scripted_throttle = 1.0
+				if _w_mgr:
+					_w_mgr.set_weather(_w_mgr.WeatherState.LIGHT_RAIN, false)
+				_p18_stage = 2
+		2:
+			if _p18_elapsed >= 9.0:
+				# Open & close WorldMap, set GPS, switch to night + HEAVY_RAIN
+				if _car:
+					_car._scripted_active = false
+					_car.exit_vehicle()
+				_nav_mgr.set_destination(Vector3(99, 0, 66), "Ram Mandir")
+				_map_mgr.open_map()
+				_p18_stage = 3
+		3:
+			if _p18_elapsed >= 11.5:
+				_map_mgr.close_map()
+				if _dn_mgr:
+					_dn_mgr.set_time_hours(21.5)
+				if _w_mgr:
+					_w_mgr.set_weather(_w_mgr.WeatherState.HEAVY_RAIN, false)
+				if _moto:
+					_player.current_vehicle = _moto
+					_moto.enter_vehicle(_player)
+					_moto._scripted_active = true
+					_moto._scripted_throttle = 1.0
+				_p18_stage = 4
+		4:
+			if _p18_elapsed >= 16.5:
+				# Return to clear day, deliver mission to Kavita
+				if _moto:
+					_moto._scripted_active = false
+					_moto.exit_vehicle()
+				if _dn_mgr:
+					_dn_mgr.set_time_hours(11.0)
+				if _w_mgr:
+					_w_mgr.set_weather(_w_mgr.WeatherState.CLEAR, false)
+				if kavita:
+					_player.global_position = kavita.global_position + Vector3(0, 0, 1.5)
+					_mission_mgr._check_timer = _mission_mgr.check_interval
+					_mission_mgr._process(0.01)
+					_player.open_npc_dialogue(kavita)
+					_player.close_npc_dialogue()
+				_p18_ok = (_mission_mgr.total_score == 250)
+				_p18_stage = 5
+		5:
+			if _p18_elapsed >= 20.0:
+				_fps_samples.sort()
+				var total: float = 0.0
+				for s in _fps_samples:
+					total += s
+				var avg_fps: float = total / float(maxi(1, _fps_samples.size()))
+				var idx_1pct: int = maxi(0, int(floor(float(_fps_samples.size()) * 0.01)))
+				var low_1pct: float = _fps_samples[idx_1pct] if _fps_samples.size() > 0 else 0.0
+				print("P18_SOAK_MISSION_OK: %s" % str(_p18_ok))
+				print("P18_SAMPLES: %d" % _fps_samples.size())
+				print("P18_AVG_FPS: %.1f" % avg_fps)
+				print("P18_1PCT_LOW_FPS: %.1f" % low_1pct)
+				print("P18_MAX_DRAWS: %d" % _max_draw_calls)
+				print("P18_LAST_FRAME_MS: %.2f" % frame_ms)
+				print("P18_MEM_START_MB: %.1f" % _p18_mem_start)
+				print("P18_MEM_END_MB: %.1f" % mem_mb)
+				print("PHASE18_SOAK_END")
+				get_tree().quit(0)
+
+func _run_phase19_tests(delta: float, fps: int, frame_ms: float, mem_mb: float) -> void:
+	_p19_elapsed += delta
+	if _p19_elapsed >= 0.3 and fps > 0:
+		_fps_samples.append(float(fps))
+	if _p19_elapsed < 1.0:
+		return
+
+	# 1. Complete mission -> score 250, set time/weather, enter PrototypeCar at (42, 0.35, 3.5)
+	var kavita: Node3D = _mission_mgr._find_npc_by_name("Kavita")
+	_mission_mgr.accept_mission_from_npc("Deepak")
+	_player.global_position = Vector3(-21.5, 1.0, 13.5)
+	_mission_mgr.try_collect_nearby_package()
+	if kavita:
+		_player.global_position = kavita.global_position + Vector3(0, 0, 1.5)
+		_mission_mgr._check_timer = _mission_mgr.check_interval
+		_mission_mgr._process(0.01)
+		_player.open_npc_dialogue(kavita)
+		_player.close_npc_dialogue()
+
+	if _dn_mgr:
+		_dn_mgr.set_time_hours(17.75)
+	if _w_mgr:
+		_w_mgr.set_weather(_w_mgr.WeatherState.LIGHT_RAIN, true)
+	if _car:
+		_player.current_vehicle = _car
+		_car.enter_vehicle(_player)
+		_car.global_position = Vector3(42.0, 0.35, 3.5)
+
+	# 2. Save Game to Slot 1
+	var save_ok: bool = SaveManager.save_game(_world, 1)
+	if _car:
+		_car.exit_vehicle()
+
+	# 3. Mutate world (reset score, clear weather, move player) then Load Game from Slot 1
+	_mission_mgr.total_score = 0
+	if _dn_mgr:
+		_dn_mgr.set_time_hours(10.0)
+	if _w_mgr:
+		_w_mgr.set_weather(_w_mgr.WeatherState.CLEAR, true)
+	_player.global_position = Vector3(0, 1.0, 18)
+
+	var load_ok: bool = SaveManager.load_game_into_world(_world, 1)
+	var pos_ok: bool = (_player.global_position.distance_to(Vector3(44.2, 0.55, 3.5)) < 2.0 and not _player.in_vehicle)
+	var score_ok: bool = (_mission_mgr.total_score == 250)
+	var m_comp = _mission_mgr.get_mission("helpful_neighbour")
+	var mission_ok: bool = (m_comp != null and m_comp.status == 3 and m_comp.reward_granted)
+	# Verify duplicate reward prevention
+	_mission_mgr._finish_active_mission()
+	var dup_prevent_ok: bool = (_mission_mgr.total_score == 250)
+	var env_ok: bool = (_dn_mgr and absf(_dn_mgr.time_of_day_hours - 17.75) < 0.2 and _w_mgr and _w_mgr.current_weather == _w_mgr.WeatherState.LIGHT_RAIN)
+
+	# 4. Pause & Resume test
+	var p_menu := get_node_or_null("PauseMenu")
+	var pause_ok := false
+	if p_menu:
+		p_menu.pause_game()
+		var paused_state: bool = get_tree().paused and p_menu.visible
+		p_menu.resume_game()
+		pause_ok = (paused_state and not get_tree().paused and not p_menu.visible)
+
+	# 5. Settings persistence test
+	SettingsManager.quality_preset = 0
+	SettingsManager.mouse_sensitivity = 0.004
+	SettingsManager.save_settings()
+	SettingsManager.mouse_sensitivity = 0.001
+	SettingsManager.load_settings()
+	var settings_ok: bool = (SettingsManager.quality_preset == 0 and absf(SettingsManager.mouse_sensitivity - 0.004) < 0.0001)
+	SettingsManager.apply_quality_preset(1)
+	SettingsManager.mouse_sensitivity = 0.0025
+	SettingsManager.save_settings()
+
+	# 6. Error handling tests (missing, corrupted JSON, incompatible version)
+	var missing_ok: bool = not SaveManager.read_save_file("user://saves/does_not_exist.json")["ok"]
+	var bad_path := "user://saves/test_corrupt.json"
+	var f1 := FileAccess.open(bad_path, FileAccess.WRITE)
+	f1.store_string("{not valid json!!!")
+	f1.close()
+	var corrupt_ok: bool = not SaveManager.read_save_file(bad_path)["ok"]
+	var ver_path := "user://saves/test_old_ver.json"
+	var f2 := FileAccess.open(ver_path, FileAccess.WRITE)
+	f2.store_string(JSON.stringify({"version": 999, "player_pos": [0, 1, 0], "player_yaw": 0, "score": 0, "time_hours": 10, "weather": 0, "missions": {}}))
+	f2.close()
+	var ver_ok: bool = not SaveManager.read_save_file(ver_path)["ok"]
+
+	var total: float = 0.0
+	for s in _fps_samples:
+		total += s
+	var avg_fps: float = total / float(maxi(1, _fps_samples.size()))
+	print("P19_SAVE_OK: %s" % str(save_ok))
+	print("P19_LOAD_OK: %s" % str(load_ok))
+	print("P19_POS_VEHICLE_RESTORE: %s" % str(pos_ok))
+	print("P19_SCORE_RESTORE: %s" % str(score_ok))
+	print("P19_MISSION_DUP_PREVENT: %s" % str(mission_ok and dup_prevent_ok))
+	print("P19_ENV_RESTORE: %s" % str(env_ok))
+	print("P19_PAUSE_RESUME: %s" % str(pause_ok))
+	print("P19_SETTINGS_PERSIST: %s" % str(settings_ok))
+	print("P19_ERROR_HANDLING: %s" % str(missing_ok and corrupt_ok and ver_ok))
+	print("P19_AVG_FPS: %.1f" % avg_fps)
+	print("P19_MAX_DRAWS: %d" % _max_draw_calls)
+	print("P19_LAST_FRAME_MS: %.2f" % frame_ms)
+	print("P19_STATIC_MEM_MB: %.1f" % mem_mb)
+	print("PHASE19_TEST_END")
+	get_tree().quit(0)
+
+func _run_phase19_cross_load(delta: float) -> void:
+	_p19_elapsed += delta
+	if _p19_elapsed < 0.8:
+		return
+	var load_ok: bool = SaveManager.load_game_into_world(_world, 1)
+	var score_ok: bool = (_mission_mgr.total_score == 250)
+	var env_ok: bool = (_dn_mgr and absf(_dn_mgr.time_of_day_hours - 17.75) < 0.2 and _w_mgr and _w_mgr.current_weather == _w_mgr.WeatherState.LIGHT_RAIN)
+	print("P19_CROSS_LOAD_OK: %s" % str(load_ok))
+	print("P19_CROSS_SCORE_OK: %s (score=%d)" % [str(score_ok), _mission_mgr.total_score])
+	print("P19_CROSS_ENV_OK: %s" % str(env_ok))
+	print("PHASE19_CROSS_LOAD_END")
+	get_tree().quit(0)
+
+func _run_phase20_tests(delta: float, fps: int, frame_ms: float, mem_mb: float) -> void:
+	_p19_elapsed += delta
+	if _p19_elapsed >= 0.3 and fps > 0:
+		_fps_samples.append(float(fps))
+	if _p19_elapsed < 1.2:
+		return
+
+	var am := get_node_or_null("/root/AudioManager")
+	var buses_ok: bool = (
+		am != null and
+		AudioServer.get_bus_index("Master") >= 0 and
+		AudioServer.get_bus_index("Music") >= 0 and
+		AudioServer.get_bus_index("SFX") >= 0 and
+		AudioServer.get_bus_index("Ambient") >= 0
+	)
+	var clips_ok: bool = (
+		am.has_clip("sedan_engine") and am.has_clip("moto_engine") and am.has_clip("erick_motor") and
+		am.has_clip("horn_car") and am.has_clip("brake_squeal") and am.has_clip("footstep") and
+		am.has_clip("npc_greet") and am.has_clip("temple_bell") and am.has_clip("rain_heavy") and
+		am.has_clip("menu_ambience") and am.has_clip("ui_click") and am.has_clip("mission_chime")
+	)
+
+	# Volume bus & settings persistence
+	SettingsManager.ambient_volume = 0.5
+	SettingsManager.apply_display_and_audio()
+	var amb_idx := AudioServer.get_bus_index("Ambient")
+	var vol_ok: bool = (absf(db_to_linear(AudioServer.get_bus_volume_db(amb_idx)) - 0.5) < 0.05)
+	SettingsManager.ambient_volume = 0.9
+	SettingsManager.save_settings()
+	SettingsManager.apply_display_and_audio()
+
+	# Vehicle audio (Sedan, Moto, E-Rickshaw)
+	var veh_ok := false
+	if _car and _car._veh_audio and _moto and _moto._veh_audio and _erick and _erick._veh_audio:
+		_car._veh_audio.update_state(40.0, false, true, 0.016)
+		var p_hi: float = _car._veh_audio._engine_player.pitch_scale
+		_car._veh_audio.play_horn()
+		_car._veh_audio.play_engine_shutdown()
+		veh_ok = (p_hi > 1.05)
+
+	# Weather & Day/Night audio
+	var w_audio := get_node_or_null("../WeatherAudio")
+	var a_mgr := get_node_or_null("../AmbientAudioManager")
+	var env_audio_ok := false
+	if w_audio and a_mgr and _w_mgr and _dn_mgr:
+		_w_mgr.set_weather(_w_mgr.WeatherState.HEAVY_RAIN, true)
+		w_audio._sync_weather_audio()
+		var rain_ok: bool = (w_audio._current_clip == "rain_heavy")
+		_w_mgr.set_weather(_w_mgr.WeatherState.CLEAR, true)
+		w_audio._sync_weather_audio()
+		_dn_mgr.set_time_hours(22.0)
+		a_mgr._update_day_night_ambience(true)
+		env_audio_ok = (rain_ok and w_audio._current_clip == "outdoor_clear" and a_mgr._last_night)
+
+	var total: float = 0.0
+	for s in _fps_samples:
+		total += s
+	var avg_fps: float = total / float(maxi(1, _fps_samples.size()))
+	print("P20_BUSES_OK: %s" % str(buses_ok))
+	print("P20_CLIPS_OK: %s" % str(clips_ok))
+	print("P20_VOLUME_BUS_OK: %s" % str(vol_ok))
+	print("P20_VEHICLE_AUDIO_OK: %s" % str(veh_ok))
+	print("P20_WEATHER_DAYNIGHT_AUDIO_OK: %s" % str(env_audio_ok))
+	print("P20_AVG_FPS: %.1f" % avg_fps)
+	print("P20_MAX_DRAWS: %d" % _max_draw_calls)
+	print("P20_LAST_FRAME_MS: %.2f" % frame_ms)
+	print("P20_STATIC_MEM_MB: %.1f" % mem_mb)
+	print("PHASE20_TEST_END")
+	get_tree().quit(0)

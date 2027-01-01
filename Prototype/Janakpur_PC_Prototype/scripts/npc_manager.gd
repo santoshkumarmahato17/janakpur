@@ -177,9 +177,10 @@ func _process(delta: float) -> void:
 		var d := npc.global_position.distance_to(p_pos)
 		npc.set_player_distance(d)
 		npc.set_environment_state(is_rain, is_night)
-		if d > despawn_distance and npc.visible:
+		var keep_mission_npc: bool = (npc.npc_display_name == "Deepak" or npc.npc_display_name == "Kavita")
+		if d > despawn_distance and not keep_mission_npc and npc.visible:
 			npc.set_active_in_world(false)
-		elif d <= despawn_distance and not npc.visible:
+		elif (d <= despawn_distance or keep_mission_npc) and not npc.visible:
 			npc.set_active_in_world(true)
 
 func get_active_npc_count() -> int:

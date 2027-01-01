@@ -55,6 +55,8 @@ var _distance_to_player: float = 0.0
 var _dialogue_idx: int = 0
 var _is_raining: bool = false
 var _is_night: bool = false
+var _lod_tick: int = 0
+var _settled_on_floor: bool = false
 
 func _ready() -> void:
 	_last_pos = global_position
@@ -123,8 +125,16 @@ func set_player_distance(dist: float) -> void:
 	_distance_to_player = dist
 
 func _physics_process(delta: float) -> void:
+	_lod_tick = (_lod_tick + 1) % 3
+	var is_far := _distance_to_player > 110.0
+	if obstacle_ray:
+		var want_ray := (not is_stationary_role) and ((not is_far) or is_crosswalk_route)
+		if obstacle_ray.enabled != want_ray:
+			obstacle_ray.enabled = want_ray
+
 	if not is_on_floor():
 		velocity.y -= _gravity * delta
+		_settled_on_floor = false
 	else:
 		velocity.y = 0.0
 
@@ -161,9 +171,15 @@ func _physics_process(delta: float) -> void:
 					var target_yaw := atan2(-to_player.x, -to_player.z)
 					rotation.y = lerp_angle(rotation.y, target_yaw, clampf(turn_speed * delta, 0.0, 1.0))
 		NPCState.WALKING, NPCState.CROSSING_ROAD:
-			_process_navigation(delta)
+			if not is_far or _lod_tick == 0:
+				_process_navigation(delta * (3.0 if is_far else 1.0))
 
-	move_and_slide()
+	if absf(velocity.x) > 0.001 or absf(velocity.z) > 0.001 or not is_on_floor():
+		_settled_on_floor = false
+		move_and_slide()
+	elif not _settled_on_floor:
+		_settled_on_floor = true
+		move_and_slide()
 
 	if _distance_to_player <= 75.0:
 		_update_procedural_animation(delta)
@@ -290,6 +306,9 @@ func _update_procedural_animation(delta: float) -> void:
 func start_interaction(player_node: Node3D) -> String:
 	_interact_target = player_node
 	current_state = NPCState.INTERACTING
+	var am := get_node_or_null("/root/AudioManager")
+	if am:
+		am.play_sfx_3d("npc_greet", global_position + Vector3(0, 1.4, 0), -10.0, 1.0, 24.0)
 	var line := dialogue_lines[_dialogue_idx % dialogue_lines.size()]
 	_dialogue_idx += 1
 	if _is_raining:

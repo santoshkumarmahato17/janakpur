@@ -1,0 +1,117 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/main_menu.gd" id="1_mmenu"]
+[ext_resource type="PackedScene" path="res://scenes/ui/settings_menu.tscn" id="2_set"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_panel"]
+bg_color = Color(0.08, 0.10, 0.14, 0.94)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.95, 0.75, 0.20, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[node name="MainMenu" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_mmenu")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.07, 0.09, 0.13, 1)
+
+[node name="MenuPanel" type="PanelContainer" parent="."]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -210.0
+offset_top = -195.0
+offset_right = 210.0
+offset_bottom = 195.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBox_panel")
+
+[node name="Margin" type="MarginContainer" parent="MenuPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 22
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 22
+
+[node name="VBox" type="VBoxContainer" parent="MenuPanel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Title" type="Label" parent="MenuPanel/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.84, 0.28, 1)
+theme_override_font_sizes/font_size = 26
+text = "JANAKPUR OPEN WORLD"
+horizontal_alignment = 1
+
+[node name="Subtitle" type="Label" parent="MenuPanel/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.82, 0.90, 1)
+theme_override_font_sizes/font_size = 13
+text = "Mithila Heritage & Open-World Prototype"
+horizontal_alignment = 1
+
+[node name="NewGameBtn" type="Button" parent="MenuPanel/Margin/VBox"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 38)
+text = "New Game"
+
+[node name="ContinueBtn" type="Button" parent="MenuPanel/Margin/VBox"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 38)
+text = "Continue"
+
+[node name="LoadBtn" type="Button" parent="MenuPanel/Margin/VBox"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 38)
+text = "Load Game (Slot 1)"
+
+[node name="SettingsBtn" type="Button" parent="MenuPanel/Margin/VBox"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 38)
+text = "Settings"
+
+[node name="ExitBtn" type="Button" parent="MenuPanel/Margin/VBox"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 38)
+text = "Exit"
+
+[node name="SlotLabel" type="Label" parent="MenuPanel/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.68, 0.78, 0.86, 1)
+theme_override_font_sizes/font_size = 12
+text = "Checking save..."
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="SettingsMenu" parent="." instance=ExtResource("2_set")]
+visible = false
+layout_mode = 1
+
+[connection signal="pressed" from="MenuPanel/Margin/VBox/NewGameBtn" to="." method="_on_new_game_pressed"]
+[connection signal="pressed" from="MenuPanel/Margin/VBox/ContinueBtn" to="." method="_on_continue_pressed"]
+[connection signal="pressed" from="MenuPanel/Margin/VBox/LoadBtn" to="." method="_on_load_pressed"]
+[connection signal="pressed" from="MenuPanel/Margin/VBox/SettingsBtn" to="." method="_on_settings_pressed"]
+[connection signal="pressed" from="MenuPanel/Margin/VBox/ExitBtn" to="." method="_on_exit_pressed"]

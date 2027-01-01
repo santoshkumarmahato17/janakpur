@@ -2,6 +2,7 @@ extends CharacterBody3D
 
 const VehicleMeshBuilder := preload("res://scripts/vehicle_mesh_builder.gd")
 const JMats := preload("res://scripts/janakpur_materials.gd")
+const VehicleAudioScript := preload("res://scripts/audio/vehicle_audio.gd")
 ## Deterministic AI traffic vehicle with state machine:
 ## IDLE, ACCELERATING, CRUISING, BRAKING, STOPPED, TURNING, WAITING.
 ## Supports Sedan, Hatchback, Delivery, Motorcycle, and E-Rickshaw types.
@@ -39,6 +40,9 @@ var _stuck_timer: float = 0.0
 var _last_pos: Vector3 = Vector3.ZERO
 var _wait_timer: float = 0.0
 var _distance_to_player: float = 0.0
+var _signal_check_timer: float = 0.0
+var _cached_signal_stop: bool = false
+var _veh_audio: Node3D = null
 
 func _ready() -> void:
 	_last_pos = global_position
@@ -90,6 +94,13 @@ func configure_vehicle(id_str: String, v_type: VehicleType, body_mat: Material, 
 			_tail_mat,
 			_rev_mat
 		)
+
+	_veh_audio = VehicleAudioScript.new()
+	_veh_audio.name = "VehicleAudio"
+	add_child(_veh_audio)
+	var eng_clip := "moto_engine" if v_type == VehicleType.MOTORCYCLE else ("erick_motor" if v_type == VehicleType.ERICKSHAW else "sedan_engine")
+	var hrn_clip := "horn_moto" if v_type == VehicleType.MOTORCYCLE else ("horn_erick" if v_type == VehicleType.ERICKSHAW else "horn_car")
+	_veh_audio.setup(eng_clip, hrn_clip, true)
 
 func assign_route(points: PackedVector3Array, start_idx: int, signal_nodes: Array[Node3D]) -> void:
 	_route_points = points
@@ -159,8 +170,15 @@ func _physics_process(delta: float) -> void:
 		elif obs_dist < 9.5:
 			should_slow = true
 
-	if not must_stop and _should_stop_for_signal(desired_dir):
-		must_stop = true
+	if not must_stop:
+		if _distance_to_player > 130.0:
+			_signal_check_timer += delta
+			if _signal_check_timer >= 0.25:
+				_signal_check_timer = 0.0
+				_cached_signal_stop = _should_stop_for_signal(desired_dir)
+			must_stop = _cached_signal_stop
+		else:
+			must_stop = _should_stop_for_signal(desired_dir)
 
 	var target_speed := cruise_speed
 	if must_stop:
@@ -206,6 +224,10 @@ func _physics_process(delta: float) -> void:
 
 	if _distance_to_player <= 120.0:
 		_update_visuals(delta, angle_diff)
+	if _veh_audio:
+		var spd_kmh := _current_speed * 3.6
+		var is_brk := (current_state == AIState.BRAKING)
+		_veh_audio.update_state(spd_kmh, is_brk, visible and _distance_to_player <= 45.0, delta)
 
 func _should_stop_for_signal(move_dir: Vector3) -> bool:
 	for sig: Node3D in _signals:
