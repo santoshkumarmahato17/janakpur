@@ -77,6 +77,12 @@ var _auto_p29_test: bool = false
 var _auto_p29_vis: bool = false
 var _auto_p30_test: bool = false
 var _auto_p30_vis: bool = false
+var _auto_p31_test: bool = false
+var _auto_p31_vis: bool = false
+var _auto_p32_test: bool = false
+var _auto_p32_vis: bool = false
+var _p32_elapsed: float = 0.0
+var _p31_elapsed: float = 0.0
 var _bus_stop_mgr: Node3D = null
 var _p30_elapsed: float = 0.0
 var _p30_stage: int = 0
@@ -449,6 +455,26 @@ func _ready() -> void:
 		_vis_cam.far = 500.0
 		add_child(_vis_cam)
 		print("PHASE30_VISUALS_START")
+	elif "--auto-phase31-test" in OS.get_cmdline_user_args():
+		_auto_p31_test = true
+		print("PHASE31_TEST_START")
+	elif "--auto-phase31-visuals" in OS.get_cmdline_user_args():
+		_auto_p31_vis = true
+		DirAccess.make_dir_recursive_absolute("D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Phase31/")
+		_vis_cam = Camera3D.new()
+		_vis_cam.far = 500.0
+		add_child(_vis_cam)
+		print("PHASE31_VISUALS_START")
+	elif "--auto-phase32-test" in OS.get_cmdline_user_args():
+		_auto_p32_test = true
+		print("PHASE32_TEST_START")
+	elif "--auto-phase32-visuals" in OS.get_cmdline_user_args():
+		_auto_p32_vis = true
+		DirAccess.make_dir_recursive_absolute("D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Phase32/")
+		_vis_cam = Camera3D.new()
+		_vis_cam.far = 500.0
+		add_child(_vis_cam)
+		print("PHASE32_VISUALS_START")
 
 	call_deferred("_apply_startup_settings_and_save")
 
@@ -650,6 +676,14 @@ func _process(delta: float) -> void:
 		_run_phase30_tests(delta, fps, frame_ms, mem_mb)
 	elif _auto_p30_vis and _player and _bus_stop_mgr and _npc_mgr:
 		_run_phase30_visual_captures()
+	elif _auto_p31_test and _player and _npc_mgr:
+		_run_phase31_tests(delta, fps, frame_ms, mem_mb)
+	elif _auto_p31_vis and _player and _npc_mgr:
+		_run_phase31_visual_captures()
+	elif _auto_p32_test and _car and _moto and _erick and _traf_mgr:
+		_run_phase32_tests(delta, fps, frame_ms, mem_mb)
+	elif _auto_p32_vis and _car and _moto and _erick and _traf_mgr:
+		_run_phase32_visual_captures()
 
 func _run_phase9_tests(delta: float, fps: int, frame_ms: float, mem_mb: float) -> void:
 	_elapsed += delta
@@ -3142,4 +3176,167 @@ func _run_phase30_visual_captures() -> void:
 
 func _save_p30(fname: String) -> void:
 	get_viewport().get_texture().get_image().save_png("D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Phase30/" + fname)
+
+func _run_phase31_tests(delta: float, fps: int, frame_ms: float, mem_mb: float) -> void:
+	_p31_elapsed += delta
+	_fps_samples.append(float(fps))
+	if _p31_elapsed >= 1.5:
+		var head_p: Node3D = _player._p_head
+		var arm_l: Node3D = _player._p_arm_l
+		var leg_l: Node3D = _player._p_leg_l
+		var face_ok: bool = head_p != null and head_p.get_node_or_null("EyeI_-1") != null and head_p.get_node_or_null("Brow_1") != null and head_p.get_node_or_null("Nose") != null
+		var hands_feet_ok: bool = arm_l != null and arm_l.get_node_or_null("Fingers") != null and leg_l != null and leg_l.get_node_or_null("ShoeSole") != null
+		var npc_ok: bool = _npc_mgr._npcs.size() >= 12 and _npc_mgr._npcs[0]._head_pivot.get_node_or_null("EyeI_1") != null
+		var sum_f := 0.0
+		for v in _fps_samples:
+			sum_f += v
+		var avg_fps := sum_f / maxf(1.0, float(_fps_samples.size()))
+		print("P31_PLAYER_FACE_LOD_OK: %s" % str(face_ok))
+		print("P31_HANDS_SHOES_OK: %s" % str(hands_feet_ok))
+		print("P31_NPC_VARIATIONS_FACE_OK: %s" % str(npc_ok))
+		print("P31_AVG_FPS: %.1f" % avg_fps)
+		print("P31_MAX_DRAWS: %d" % _max_draw_calls)
+		print("P31_LAST_FRAME_MS: %.2f" % frame_ms)
+		print("P31_STATIC_MEM_MB: %.1f" % mem_mb)
+		print("PHASE31_TEST_END")
+		get_tree().quit(0)
+
+func _run_phase31_visual_captures() -> void:
+	_vis_wait += 1
+	if _vis_wait < 6:
+		return
+	_vis_wait = 0
+	if _vis_step == 0:
+		visible = false
+		_vis_cam.current = true
+		_player.global_position = Vector3(-4.0, 1.0, 14.0)
+		_player.visual_root.rotation.y = PI
+		_vis_cam.look_at_from_position(Vector3(-3.5, 1.55, 15.3), Vector3(-4.0, 1.35, 14.0), Vector3.UP)
+	elif _vis_step == 1:
+		_save_p31("01_player_closeup.png")
+		_player.set_scripted_movement(true, Vector2(0, -1), true)
+		_vis_cam.look_at_from_position(Vector3(-1.8, 1.8, 16.2), Vector3(-4.0, 0.9, 13.5), Vector3.UP)
+	elif _vis_step == 2:
+		_save_p31("02_player_running.png")
+		_player.set_scripted_movement(false, Vector2.ZERO, false)
+		if _npc_mgr._npcs.size() > 1:
+			var sita: Node3D = _npc_mgr._npcs[1]
+			sita.global_position = Vector3(-8.0, 0.1, 14.0)
+			sita.rotation.y = PI
+			_vis_cam.look_at_from_position(Vector3(-7.5, 1.45, 15.4), Vector3(-8.0, 1.25, 14.0), Vector3.UP)
+	elif _vis_step == 3:
+		_save_p31("03_npc_saree_closeup.png")
+		if _npc_mgr._npcs.size() > 0:
+			var aarav: Node3D = _npc_mgr._npcs[0]
+			aarav.global_position = Vector3(-11.0, 0.1, 14.0)
+			aarav.rotation.y = PI
+			_vis_cam.look_at_from_position(Vector3(-10.5, 1.45, 15.4), Vector3(-11.0, 1.25, 14.0), Vector3.UP)
+	elif _vis_step == 4:
+		_save_p31("04_npc_kurta_paag.png")
+		_vis_cam.look_at_from_position(Vector3(-36.0, 3.0, 8.0), Vector3(-72.0, 1.2, 13.5), Vector3.UP)
+	else:
+		_save_p31("05_market_pedestrians.png")
+		print("PHASE31_VISUALS_END")
+		get_tree().quit(0)
+	_vis_step += 1
+
+func _save_p31(fname: String) -> void:
+	get_viewport().get_texture().get_image().save_png("D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Phase31/" + fname)
+
+func _run_phase32_tests(delta: float, fps: int, frame_ms: float, mem_mb: float) -> void:
+	_p32_elapsed += delta
+	_fps_samples.append(float(fps))
+	if _p32_elapsed >= 1.5:
+		var vis_car: Node3D = _car.visuals_root
+		var car_int_ok: bool = vis_car.get_node_or_null("Dashboard") != null or _car._steering_wheel != null
+		car_int_ok = car_int_ok and _car._steering_wheel != null and _car._speed_needle != null and _car._ind_l_mat != null
+		_car.enter_vehicle(_player)
+		var cam3_ok: bool = _car.vehicle_camera.current and not _car._first_person_cam.current
+		_car.toggle_first_person()
+		var cam1_ok: bool = _car._first_person_cam.current and not _car.vehicle_camera.current
+		_car._hazard_on = true
+		var rpm_ok: bool = _car.get_rpm() >= 800
+		_car.exit_vehicle()
+		var exit_ok: bool = not _car.is_occupied and not _car._first_person_cam.current and _player.player_camera.current
+		var bus_int_ok: bool = false
+		for v: CharacterBody3D in _traf_mgr._vehicles:
+			if v.vehicle_type == v.VehicleType.CITY_BUS:
+				bus_int_ok = v.visuals_root.get_child_count() > 0
+				break
+		var sum_f := 0.0
+		for v in _fps_samples:
+			sum_f += v
+		var avg_fps := sum_f / maxf(1.0, float(_fps_samples.size()))
+		print("P32_CAR_INTERIOR_GAUGES_OK: %s" % str(car_int_ok and rpm_ok))
+		print("P32_1P_3P_CAMERA_SWITCH_OK: %s" % str(cam3_ok and cam1_ok and exit_ok))
+		print("P32_BUS_MOTO_ERICK_OK: %s" % str(bus_int_ok and _moto != null and _erick != null))
+		print("P32_AVG_FPS: %.1f" % avg_fps)
+		print("P32_MAX_DRAWS: %d" % _max_draw_calls)
+		print("P32_LAST_FRAME_MS: %.2f" % frame_ms)
+		print("P32_STATIC_MEM_MB: %.1f" % mem_mb)
+		print("PHASE32_TEST_END")
+		get_tree().quit(0)
+
+func _run_phase32_visual_captures() -> void:
+	_vis_wait += 1
+	if _vis_wait < 6:
+		return
+	_vis_wait = 0
+	var bus: CharacterBody3D = null
+	var minibus: CharacterBody3D = null
+	for v: CharacterBody3D in _traf_mgr._vehicles:
+		if v.vehicle_type == v.VehicleType.CITY_BUS:
+			bus = v
+		elif v.vehicle_type == v.VehicleType.MINIBUS:
+			minibus = v
+	if _vis_step == 0:
+		visible = false
+		_vis_cam.current = true
+		_vis_cam.look_at_from_position(_car.global_position + Vector3(3.4, 1.5, -3.6), _car.global_position + Vector3(0, 0.7, 0), Vector3.UP)
+	elif _vis_step == 1:
+		_save_p32("01_car_exterior.png")
+		_car.enter_vehicle(_player)
+		_car.toggle_first_person()
+		_car._hazard_on = true
+	elif _vis_step == 2:
+		_save_p32("02_car_first_person_interior.png")
+		_car.toggle_first_person()
+	elif _vis_step == 3:
+		_save_p32("03_car_third_person_camera.png")
+		_car.exit_vehicle()
+		_vis_cam.current = true
+		if bus:
+			bus.global_position = Vector3(18.0, 0.2, -5.0)
+			bus.rotation.y = PI * 0.5
+			_vis_cam.look_at_from_position(Vector3(16.2, 2.2, -8.8), Vector3(18.0, 1.3, -5.0), Vector3.UP)
+	elif _vis_step == 4:
+		_save_p32("04_bus_interior.png")
+		if minibus:
+			minibus.global_position = Vector3(-32.0, 0.2, -3.5)
+			minibus.rotation.y = PI * 0.5
+			_vis_cam.look_at_from_position(Vector3(-33.5, 2.0, -6.8), Vector3(-32.0, 1.2, -3.5), Vector3.UP)
+	elif _vis_step == 5:
+		_save_p32("05_minibus_interior.png")
+		_vis_cam.look_at_from_position(_moto.global_position + Vector3(1.6, 1.3, -1.6), _moto.global_position + Vector3(0, 0.8, -0.2), Vector3.UP)
+	elif _vis_step == 6:
+		_save_p32("06_motorcycle.png")
+		_vis_cam.look_at_from_position(_erick.global_position + Vector3(1.8, 1.3, -1.8), _erick.global_position + Vector3(0, 0.9, -0.2), Vector3.UP)
+	elif _vis_step == 7:
+		_save_p32("07_erickshaw.png")
+		if _dn_mgr:
+			_dn_mgr.auto_advance = false
+			_dn_mgr.set_time_hours(22.5)
+		_car.enter_vehicle(_player)
+		_car._hazard_on = true
+		_car._ind_blink_timer = 0.1
+		_vis_cam.current = true
+		_vis_cam.look_at_from_position(_car.global_position + Vector3(3.6, 1.4, -3.8), _car.global_position + Vector3(0, 0.7, 0), Vector3.UP)
+	else:
+		_save_p32("08_night_vehicle_lights.png")
+		print("PHASE32_VISUALS_END")
+		get_tree().quit(0)
+	_vis_step += 1
+
+func _save_p32(fname: String) -> void:
+	get_viewport().get_texture().get_image().save_png("D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Phase32/" + fname)
 	print("SAVED_P24_SHOT: " + fname)

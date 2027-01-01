@@ -22,7 +22,12 @@ static var mat_shoe: StandardMaterial3D
 static var mat_saree_border: StandardMaterial3D
 static var mat_apron: StandardMaterial3D
 static var mat_umbrella: StandardMaterial3D
+static var mat_eye_white: StandardMaterial3D
+static var mat_eye_iris: StandardMaterial3D
+static var mat_lip: StandardMaterial3D
+static var mat_sole: StandardMaterial3D
 static var skin_mats: Array[StandardMaterial3D] = []
+static var _mesh_cache: Dictionary = {}
 
 static func ensure_materials() -> void:
 	if _mats_ready:
@@ -36,6 +41,10 @@ static func ensure_materials() -> void:
 	mat_saree_border = _make_mat(Color(0.86, 0.64, 0.16), 0.55)
 	mat_apron = _make_mat(Color(0.88, 0.86, 0.80), 0.88)
 	mat_umbrella = _make_mat(Color(0.14, 0.24, 0.44), 0.65)
+	mat_eye_white = _make_mat(Color(0.95, 0.95, 0.96), 0.35)
+	mat_eye_iris = _make_mat(Color(0.10, 0.08, 0.07), 0.25)
+	mat_lip = _make_mat(Color(0.58, 0.34, 0.30), 0.72)
+	mat_sole = _make_mat(Color(0.08, 0.08, 0.09), 0.92)
 
 	for sc: Color in [
 		Color(0.68, 0.50, 0.37),
@@ -78,6 +87,10 @@ static func populate_humanoid(
 	visual_root.add_child(torso_node)
 
 	_add_cyl(torso_node, "TorsoMesh", Vector3.ZERO, torso_w * 0.48, 0.56, top_mat, Vector3(1.0, 1.0, 0.62))
+	_add_box(torso_node, "Collar", Vector3(0, 0.27, -0.02), Vector3(0.17, 0.045, 0.14), top_mat, 45.0)
+	if style == ClothingStyle.CASUAL_SHIRT:
+		_add_box(torso_node, "WaistBelt", Vector3(0, -0.25, 0), Vector3(torso_w * 0.96, 0.055, 0.24), mat_shoe, 45.0)
+		_add_box(torso_node, "BeltBuckle", Vector3(0, -0.25, -0.125), Vector3(0.055, 0.045, 0.02), mat_saree_border, 40.0)
 
 	if style == ClothingStyle.KURTA_PAJAMA or style == ClothingStyle.SALWAR_SUIT or style == ClothingStyle.FESTIVE_MITHILA:
 		# Knee-length tunic skirt
@@ -111,6 +124,14 @@ static func populate_humanoid(
 	visual_root.add_child(head_pivot)
 
 	_add_sphere(head_pivot, "HeadMesh", Vector3(0, 0.04, 0), 0.12, 0.25, skin_mat)
+	# Facial features & Ears (LOD culled beyond 42m for performance)
+	for sx: float in [-1.0, 1.0]:
+		_add_box(head_pivot, "Ear_%d" % int(sx), Vector3(sx * 0.118, 0.035, 0.005), Vector3(0.024, 0.052, 0.036), skin_mat, 42.0)
+		_add_box(head_pivot, "EyeW_%d" % int(sx), Vector3(sx * 0.042, 0.058, -0.108), Vector3(0.028, 0.016, 0.014), mat_eye_white, 42.0)
+		_add_box(head_pivot, "EyeI_%d" % int(sx), Vector3(sx * 0.042, 0.058, -0.113), Vector3(0.013, 0.014, 0.010), mat_eye_iris, 42.0)
+		_add_box(head_pivot, "Brow_%d" % int(sx), Vector3(sx * 0.042, 0.078, -0.108), Vector3(0.034, 0.009, 0.014), hair_mat, 42.0)
+	_add_box(head_pivot, "Nose", Vector3(0, 0.032, -0.116), Vector3(0.022, 0.036, 0.024), skin_mat, 42.0)
+	_add_box(head_pivot, "Mouth", Vector3(0, -0.008, -0.109), Vector3(0.040, 0.010, 0.012), mat_lip, 42.0)
 
 	# Hair styles, Mithila Paag, or Police Cap
 	if style == ClothingStyle.POLICE_OFFICER:
@@ -122,11 +143,14 @@ static func populate_humanoid(
 		_add_box(head_pivot, "MithilaPaagCrest", Vector3(0, 0.19, -0.02), Vector3(0.16, 0.05, 0.14), JMats.mat_marigold)
 	else:
 		_add_sphere(head_pivot, "HairCap", Vector3(0, 0.08, 0.015), 0.126, 0.20, hair_mat)
+		_add_box(head_pivot, "HairFringe", Vector3(0, 0.115, -0.088), Vector3(0.15, 0.035, 0.05), hair_mat, 45.0)
 		var h_type := hair_variant % 4
 		if h_type == 1: # Bun updo
 			_add_sphere(head_pivot, "HairBun", Vector3(0, 0.07, 0.14), 0.065, 0.12, hair_mat)
 		elif h_type == 2: # Long back hair
 			_add_box(head_pivot, "HairBack", Vector3(0, -0.04, 0.11), Vector3(0.19, 0.26, 0.07), hair_mat)
+		elif h_type == 3: # Side-parted hair
+			_add_box(head_pivot, "HairSide", Vector3(-0.07, 0.08, -0.04), Vector3(0.07, 0.06, 0.12), hair_mat, 45.0)
 
 	# 3. Left & Right Arm Pivots (Sleeve + Forearm + Hand)
 	var l_arm := Node3D.new()
@@ -179,21 +203,33 @@ static func populate_humanoid(
 static func _build_arm(pivot: Node3D, sleeve_mat: Material, skin_mat: Material) -> void:
 	_add_cyl(pivot, "UpperSleeve", Vector3(0, -0.14, 0), 0.056, 0.26, sleeve_mat)
 	_add_cyl(pivot, "Forearm", Vector3(0, -0.36, 0), 0.044, 0.22, skin_mat)
-	_add_sphere(pivot, "Hand", Vector3(0, -0.49, 0), 0.045, 0.09, skin_mat)
+	_add_box(pivot, "Palm", Vector3(0, -0.49, 0), Vector3(0.046, 0.07, 0.065), skin_mat, 45.0)
+	_add_box(pivot, "Fingers", Vector3(0, -0.545, -0.005), Vector3(0.040, 0.055, 0.052), skin_mat, 38.0)
+	_add_box(pivot, "Thumb", Vector3(0, -0.495, -0.042), Vector3(0.022, 0.036, 0.024), skin_mat, 38.0)
 
 static func _build_leg(pivot: Node3D, leg_mat: Material, is_saree: bool) -> void:
 	if not is_saree:
 		_add_cyl(pivot, "LegMesh", Vector3(0, -0.34, 0), 0.072, 0.68, leg_mat)
-	_add_box(pivot, "Shoe", Vector3(0, -0.73, -0.03), Vector3(0.11, 0.10, 0.22), mat_shoe)
+	_add_box(pivot, "Shoe", Vector3(0, -0.72, -0.028), Vector3(0.11, 0.08, 0.22), mat_shoe)
+	_add_box(pivot, "ShoeSole", Vector3(0, -0.768, -0.028), Vector3(0.116, 0.024, 0.23), mat_sole, 45.0)
 
-static func _add_box(parent: Node3D, node_name: String, pos: Vector3, size: Vector3, mat: Material) -> MeshInstance3D:
+static func _add_box(parent: Node3D, node_name: String, pos: Vector3, size: Vector3, mat: Material, vis_end: float = 0.0) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
 	m.name = node_name
-	var b := BoxMesh.new()
-	b.size = size
+	var key := "B_%.3f_%.3f_%.3f" % [size.x, size.y, size.z]
+	var b: BoxMesh
+	if _mesh_cache.has(key):
+		b = _mesh_cache[key] as BoxMesh
+	else:
+		b = BoxMesh.new()
+		b.size = size
+		_mesh_cache[key] = b
 	m.mesh = b
 	m.material_override = mat
 	m.position = pos
+	if vis_end > 0.0:
+		m.visibility_range_end = vis_end
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(m)
 	return m
 

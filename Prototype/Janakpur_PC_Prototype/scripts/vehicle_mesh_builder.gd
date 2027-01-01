@@ -362,24 +362,54 @@ static func populate_detailed_vehicle(
 			wn.position = wc
 			_build_wheel_mesh(wn, sx)
 
-	# 10. Interior Silhouette (Dashboard, Steering Wheel, Front & Rear Seats)
+	# 10. Detailed Interior (Dashboard, Instrument Cluster, Steering Wheel, Rear-View Mirror, Door Panels, Seats)
 	var dash_z := -0.78 if v_type != "DELIVERY" else -1.55
 	_add_box(visuals_root, "Dashboard", Vector3(0, 0.88, dash_z), Vector3(1.36, 0.24, 0.36), mat_interior)
-	var sw_mesh := _add_cylinder(visuals_root, "SteeringWheel", Vector3(-0.34, 0.96, dash_z + 0.22), 0.16, 0.04, mat_interior)
+	_add_box(visuals_root, "InstrumentCluster", Vector3(-0.34, 0.99, dash_z + 0.14), Vector3(0.38, 0.12, 0.08), mat_bumper)
+
+	var dial_mat := StandardMaterial3D.new()
+	dial_mat.albedo_color = Color(0.12, 0.72, 0.92)
+	dial_mat.emission_enabled = true
+	dial_mat.emission = Color(0.15, 0.78, 0.98)
+	dial_mat.emission_energy_multiplier = 0.85
+	_add_box(visuals_root, "SpeedoDial", Vector3(-0.42, 0.99, dash_z + 0.185), Vector3(0.10, 0.08, 0.02), dial_mat)
+	_add_box(visuals_root, "RpmDial", Vector3(-0.26, 0.99, dash_z + 0.185), Vector3(0.10, 0.08, 0.02), dial_mat)
+	var needle := _add_box(visuals_root, "SpeedoNeedle", Vector3(-0.42, 0.99, dash_z + 0.198), Vector3(0.012, 0.055, 0.01), mat_emerg_taillight)
+
+	var sw_mesh := _add_cylinder(visuals_root, "SteeringWheel", Vector3(-0.34, 0.96, dash_z + 0.24), 0.15, 0.04, mat_interior)
 	sw_mesh.rotation.x = deg_to_rad(65.0)
+	_add_box(visuals_root, "RearViewMirror", Vector3(0, 1.32, dash_z + 0.10), Vector3(0.22, 0.06, 0.04), mat_bumper)
+	for sx in [-1.0, 1.0]:
+		_add_box(visuals_root, "DoorPanel_%d" % int(sx), Vector3(sx * 0.82, 0.74, -0.05 if v_type != "DELIVERY" else -1.0), Vector3(0.06, 0.34, 1.1), mat_bumper)
 	_add_box(visuals_root, "Seat_FL", Vector3(-0.36, 0.84, -0.05 if v_type != "DELIVERY" else -1.05), Vector3(0.46, 0.62, 0.42), mat_interior)
 	_add_box(visuals_root, "Seat_FR", Vector3(0.36, 0.84, -0.05 if v_type != "DELIVERY" else -1.05), Vector3(0.46, 0.62, 0.42), mat_interior)
 	if v_type != "DELIVERY":
 		_add_box(visuals_root, "RearBench", Vector3(0, 0.82, 0.68), Vector3(1.22, 0.54, 0.44), mat_interior)
 
-	# Phase 11 Optimization: Merge static sub-meshes by shared material (keeps lights separate)
-	_merge_static_parts(visuals_root, [tail_l, tail_r, rev_l, rev_r])
+	# Separate Turn Indicator Meshes (Left & Right)
+	var ind_l_mat := StandardMaterial3D.new()
+	ind_l_mat.albedo_color = Color(0.95, 0.58, 0.08)
+	ind_l_mat.emission = Color(1.0, 0.62, 0.08)
+	var ind_r_mat := ind_l_mat.duplicate() as StandardMaterial3D
+	var ind_fz: float = -2.24 if v_type == "DELIVERY" else -2.12
+	var ind_rz: float = 1.76 if v_type == "HATCHBACK" else (2.18 if v_type == "DELIVERY" else 2.04)
+	var ind_fl := _add_box(visuals_root, "Ind_FL", Vector3(-0.82, 0.58, ind_fz), Vector3(0.14, 0.08, 0.05), ind_l_mat)
+	var ind_fr := _add_box(visuals_root, "Ind_FR", Vector3(0.82, 0.58, ind_fz), Vector3(0.14, 0.08, 0.05), ind_r_mat)
+	var ind_rl := _add_box(visuals_root, "Ind_RL", Vector3(-0.82, 0.60, ind_rz), Vector3(0.14, 0.08, 0.05), ind_l_mat)
+	var ind_rr := _add_box(visuals_root, "Ind_RR", Vector3(0.82, 0.60, ind_rz), Vector3(0.14, 0.08, 0.05), ind_r_mat)
+
+	# Phase 11 Optimization: Merge static sub-meshes by shared material (keeps lights & animated interior parts separate)
+	_merge_static_parts(visuals_root, [tail_l, tail_r, rev_l, rev_r, sw_mesh, needle, ind_fl, ind_fr, ind_rl, ind_rr])
 
 	return {
 		"taillight_l": tail_l,
 		"taillight_r": tail_r,
 		"reverselight_l": rev_l,
-		"reverselight_r": rev_r
+		"reverselight_r": rev_r,
+		"steering_wheel": sw_mesh,
+		"speed_needle": needle,
+		"ind_l_mat": ind_l_mat,
+		"ind_r_mat": ind_r_mat
 	}
 
 static func _merge_static_parts(root: Node3D, exclude: Array) -> void:
@@ -643,6 +673,8 @@ static func populate_motorcycle(
 		var fork := _add_cylinder(visuals_root, "Fork_%d" % int(sx * 100), Vector3(sx, 0.64, -0.52), 0.028, 0.76, mat_chrome)
 		fork.rotation.x = deg_to_rad(-24.0)
 	_add_cylinder(visuals_root, "Handlebar", Vector3(0, 0.98, -0.38), 0.02, 0.66, mat_rim).rotation.z = PI * 0.5
+	_add_box(visuals_root, "MotoInstrumentCluster", Vector3(0, 1.03, -0.44), Vector3(0.14, 0.07, 0.06), mat_bumper)
+	_add_box(visuals_root, "MotoDial", Vector3(0, 1.05, -0.415), Vector3(0.09, 0.04, 0.02), mat_plate)
 	for sx in [-0.30, 0.30]:
 		_add_cylinder(visuals_root, "Grip_%d" % int(sx * 10), Vector3(sx, 0.98, -0.38), 0.026, 0.12, mat_rubber).rotation.z = PI * 0.5
 		_add_cylinder(visuals_root, "MirrorStalk_%d" % int(sx * 10), Vector3(sx * 0.85, 1.05, -0.38), 0.012, 0.14, mat_grille)
@@ -779,6 +811,8 @@ static func populate_erickshaw(
 	_add_cylinder(visuals_root, "FrontFork", Vector3(0, 0.54, -1.00), 0.04, 0.60, mat_grille).rotation.x = deg_to_rad(-16.0)
 	_add_box(visuals_root, "FrontMudguard", Vector3(0, 0.48, -1.05), Vector3(0.20, 0.06, 0.46), paint_mat)
 	_add_cylinder(visuals_root, "Handlebar", Vector3(0, 1.08, -0.78), 0.02, 0.58, mat_rim).rotation.z = PI * 0.5
+	_add_box(visuals_root, "ErickDashboard", Vector3(0, 0.95, -0.84), Vector3(0.32, 0.12, 0.10), mat_bumper)
+	_add_box(visuals_root, "ErickGauge", Vector3(0, 0.98, -0.79), Vector3(0.14, 0.06, 0.02), mat_plate)
 
 	# Tinted Windshield
 	var ws := _add_box(visuals_root, "Windshield", Vector3(0, 1.36, -0.82), Vector3(0.84, 0.58, 0.04), mat_glass)
@@ -874,6 +908,23 @@ static func populate_public_transport(
 	var roof_y: float = body_y + body_h * 0.5
 	_add_box(visuals_root, "RoofRack", Vector3(0, roof_y + 0.08, 0.2), Vector3(wid_x * 0.76, 0.12, len_z * 0.65), mat_rim)
 	_add_box(visuals_root, "RoofVent", Vector3(0, roof_y + 0.10, -len_z * 0.22), Vector3(0.85, 0.14, 0.85), mat_bumper)
+
+	# Public Transport Interior: Driver Area, Passenger Seating, Handrails & Interior Light Strip
+	_add_box(visuals_root, "BusDriverDash", Vector3(-wid_x * 0.22, body_y - 0.10, -len_z * 0.42), Vector3(0.85, 0.52, 0.42), mat_interior)
+	_add_box(visuals_root, "BusDriverSeat", Vector3(-wid_x * 0.25, body_y - 0.18, -len_z * 0.30), Vector3(0.52, 0.72, 0.48), mat_interior)
+	var seat_rows: int = 4 if is_bus else 2
+	for sr in seat_rows:
+		var sz: float = -len_z * 0.10 + float(sr) * 1.15
+		_add_box(visuals_root, "BusSeat_L_%d" % sr, Vector3(-wid_x * 0.28, body_y - 0.28, sz), Vector3(0.68, 0.55, 0.46), mat_interior)
+		_add_box(visuals_root, "BusSeat_R_%d" % sr, Vector3(wid_x * 0.28, body_y - 0.28, sz), Vector3(0.68, 0.55, 0.46), mat_interior)
+	for hx in [-wid_x * 0.22, wid_x * 0.22]:
+		_add_box(visuals_root, "BusHandrail_%d" % int(hx * 10), Vector3(hx, body_y + 0.72, 0.2), Vector3(0.04, 0.04, len_z * 0.68), mat_chrome)
+	var int_light_mat := StandardMaterial3D.new()
+	int_light_mat.albedo_color = Color(1.0, 0.94, 0.78)
+	int_light_mat.emission_enabled = true
+	int_light_mat.emission = Color(1.0, 0.92, 0.72)
+	int_light_mat.emission_energy_multiplier = 0.75
+	_add_box(visuals_root, "BusInteriorLightStrip", Vector3(0, roof_y - 0.16, 0.0), Vector3(0.18, 0.04, len_z * 0.70), int_light_mat)
 
 	# Bumpers, Grille, Plates, Headlights & Taillights
 	_add_box(visuals_root, "Bumper_F", Vector3(0, wheel_r * 0.75, -len_z * 0.5 - 0.06), Vector3(wid_x * 0.98, 0.24, 0.14), mat_bumper)

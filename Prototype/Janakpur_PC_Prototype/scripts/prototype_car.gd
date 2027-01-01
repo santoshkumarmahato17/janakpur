@@ -29,6 +29,18 @@ const VehicleAudioScript := preload("res://scripts/audio/vehicle_audio.gd")
 var _paint_mat: StandardMaterial3D
 var _tail_mat: StandardMaterial3D
 var _rev_mat: StandardMaterial3D
+var _steering_wheel: Node3D = null
+var _speed_needle: Node3D = null
+var _ind_l_mat: StandardMaterial3D = null
+var _ind_r_mat: StandardMaterial3D = null
+var _first_person_cam: Camera3D = null
+var _headlight_spot: SpotLight3D = null
+var _dn_mgr: Node3D = null
+var _is_first_person: bool = false
+var _hazard_on: bool = false
+var _ind_blink_timer: float = 0.0
+var _v_key_held: bool = false
+var _j_key_held: bool = false
 var _wanted_mgr: Node3D = null
 var _incident_cd: float = 0.0
 var _veh_audio: Node3D = null
@@ -56,9 +68,10 @@ func _ready() -> void:
 	camera_rig.set_process_unhandled_input(false)
 	_paint_mat = VehicleMeshBuilder.make_paint_material(Color(0.86, 0.88, 0.91))
 	_wanted_mgr = get_node_or_null("../WantedManager")
+	_dn_mgr = get_node_or_null("../DayNightManager")
 	_tail_mat = VehicleMeshBuilder.make_taillight_material()
 	_rev_mat = VehicleMeshBuilder.make_reverselight_material()
-	VehicleMeshBuilder.populate_detailed_vehicle(
+	var parts: Dictionary = VehicleMeshBuilder.populate_detailed_vehicle(
 		visuals_root,
 		[wheel_fl, wheel_fr, wheel_rl, wheel_rr],
 		"SEDAN",
@@ -66,6 +79,30 @@ func _ready() -> void:
 		_tail_mat,
 		_rev_mat
 	)
+	_steering_wheel = parts.get("steering_wheel")
+	_speed_needle = parts.get("speed_needle")
+	_ind_l_mat = parts.get("ind_l_mat")
+	_ind_r_mat = parts.get("ind_r_mat")
+
+	_first_person_cam = Camera3D.new()
+	_first_person_cam.name = "FirstPersonCam"
+	_first_person_cam.position = Vector3(-0.34, 1.16, -0.14)
+	_first_person_cam.rotation_degrees = Vector3(-9.0, 0.0, 0.0)
+	_first_person_cam.fov = 72.0
+	_first_person_cam.far = 450.0
+	_first_person_cam.current = false
+	add_child(_first_person_cam)
+
+	_headlight_spot = SpotLight3D.new()
+	_headlight_spot.name = "CarHeadlight"
+	_headlight_spot.position = Vector3(0.0, 0.62, -2.28)
+	_headlight_spot.spot_range = 36.0
+	_headlight_spot.spot_angle = 36.0
+	_headlight_spot.light_energy = 2.4
+	_headlight_spot.light_color = Color(1.0, 0.95, 0.84)
+	_headlight_spot.shadow_enabled = false
+	_headlight_spot.visible = false
+	add_child(_headlight_spot)
 	_veh_audio = VehicleAudioScript.new()
 	_veh_audio.name = "VehicleAudio"
 	add_child(_veh_audio)
@@ -84,6 +121,16 @@ func _physics_process(delta: float) -> void:
 	if is_occupied:
 		if _driver:
 			_driver.global_position = global_position + Vector3(0.0, 0.6, 0.0)
+		if Input.is_key_pressed(KEY_V) and not _v_key_held:
+			_v_key_held = true
+			toggle_first_person()
+		elif not Input.is_key_pressed(KEY_V):
+			_v_key_held = false
+		if Input.is_key_pressed(KEY_J) and not _j_key_held:
+			_j_key_held = true
+			_hazard_on = not _hazard_on
+		elif not Input.is_key_pressed(KEY_J):
+			_j_key_held = false
 		if _scripted_active:
 			throttle_input = _scripted_throttle
 			steer_input = _scripted_steer
@@ -153,6 +200,18 @@ func _physics_process(delta: float) -> void:
 
 	_update_wheel_visuals(delta)
 	_set_taillight_bright(_braking_now, _forward_speed < -0.3)
+	if _steering_wheel:
+		_steering_wheel.rotation.z = _steer_angle * 2.2
+	if _speed_needle:
+		_speed_needle.rotation.z = lerpf(0.9, -0.9, clampf(get_speed_kmh() / max_speed_kmh, 0.0, 1.0))
+	_ind_blink_timer += delta
+	var blink_on := fmod(_ind_blink_timer, 0.7) < 0.35
+	if _ind_l_mat:
+		_ind_l_mat.emission_enabled = blink_on and (_hazard_on or _steer_angle > 0.08)
+	if _ind_r_mat:
+		_ind_r_mat.emission_enabled = blink_on and (_hazard_on or _steer_angle < -0.08)
+	if _headlight_spot and _dn_mgr and _dn_mgr.has_method("are_streetlights_on"):
+		_headlight_spot.visible = is_occupied and _dn_mgr.are_streetlights_on()
 	if _veh_audio:
 		_veh_audio.update_state(get_speed_kmh(), _braking_now, is_occupied, delta)
 
@@ -194,7 +253,24 @@ func enter_vehicle(driver: CharacterBody3D) -> void:
 	camera_rig._target_yaw = 0.0
 	camera_rig.set_physics_process(true)
 	camera_rig.set_process_unhandled_input(true)
+	_is_first_person = false
+	_first_person_cam.current = false
 	vehicle_camera.current = true
+
+func toggle_first_person() -> void:
+	if not is_occupied:
+		return
+	_is_first_person = not _is_first_person
+	if _is_first_person:
+		vehicle_camera.current = false
+		_first_person_cam.current = true
+	else:
+		_first_person_cam.current = false
+		vehicle_camera.current = true
+
+func get_rpm() -> int:
+	var norm: float = clampf(get_speed_kmh() / max_speed_kmh, 0.0, 1.0)
+	return int(850.0 + norm * 5400.0)
 
 func exit_vehicle() -> bool:
 	if not is_occupied or _driver == null:
@@ -204,6 +280,8 @@ func exit_vehicle() -> bool:
 	_driver = null
 	is_occupied = false
 	_scripted_active = false
+	_is_first_person = false
+	_first_person_cam.current = false
 	camera_rig.set_physics_process(false)
 	camera_rig.set_process_unhandled_input(false)
 	vehicle_camera.current = false
