@@ -16,6 +16,7 @@ func _ready() -> void:
 	_build_market_buildings()
 	_build_residential_buildings()
 	_build_street_furniture()
+	_build_airport()
 
 func _add_box(parent: Node3D, node_name: String, pos: Vector3, size: Vector3, mat: Material, with_collision: bool = true, vis_end: float = 0.0) -> Node3D:
 	var container: Node3D
@@ -390,3 +391,50 @@ func _add_multimesh_cyl(parent: Node3D, node_name: String, radius: float, height
 	if vis_end > 0.0:
 		mmi.visibility_range_end = vis_end
 	parent.add_child(mmi)
+
+func _build_airport() -> void:
+	var ap := Node3D.new()
+	ap.name = "JanakpurAirport"
+	add_child(ap)
+
+	# Runway (360m x 22m E-W along z = 315, clear of city core and ponds)
+	_add_box(ap, "RunwaySurface", Vector3(0, 0.025, 315), Vector3(360, 0.05, 22), JMats.mat_asphalt, false)
+	# Taxiway & Apron connecting MainAvenue_NS (x=0) to Runway (z=315)
+	_add_box(ap, "TaxiwayConnector", Vector3(0, 0.024, 296), Vector3(14, 0.048, 28), JMats.mat_asphalt, false)
+	_add_box(ap, "AirportApron", Vector3(15, 0.024, 282), Vector3(70, 0.048, 22), JMats.mat_asphalt, false)
+
+	# Runway Centerline & Threshold Stripes (MultiMeshInstance3D)
+	var rw_marks: Array[Transform3D] = []
+	for x in range(-156, 160, 14):
+		rw_marks.append(Transform3D(Basis.IDENTITY, Vector3(float(x), 0.055, 315.0)))
+	for tz in [-8.0, -5.5, -3.0, 3.0, 5.5, 8.0]:
+		rw_marks.append(Transform3D(Basis.IDENTITY, Vector3(-172.0, 0.055, 315.0 + tz)))
+		rw_marks.append(Transform3D(Basis.IDENTITY, Vector3(172.0, 0.055, 315.0 + tz)))
+	_add_multimesh_box(ap, "RunwayMarkings", Vector3(6.5, 0.01, 0.6), JMats.mat_lane_white, rw_marks)
+
+	# Small Janakpur Airport (JKR) Terminal Building at (-35, 0, 264)
+	var term := Node3D.new()
+	term.name = "AirportTerminal"
+	term.position = Vector3(-35, 0, 264)
+	ap.add_child(term)
+	_add_box(term, "TerminalBody", Vector3(0, 3.0, 0), Vector3(30, 6.0, 12), JMats.mat_janaki_cream, true)
+	_add_box(term, "TerminalRoof", Vector3(0, 6.3, 0), Vector3(31, 0.6, 13), JMats.mat_roof_concrete, false)
+	_add_box(term, "TerminalWindows", Vector3(0, 2.6, 6.06), Vector3(22, 2.4, 0.12), JMats.mat_glass, false, 240.0)
+	_add_box(term, "TerminalSign", Vector3(0, 4.9, 6.12), Vector3(12, 1.0, 0.16), JMats.shop_sign_mats[4], false, 260.0)
+	_add_box(term, "ControlTower", Vector3(11, 8.0, -2), Vector3(5.0, 4.5, 5.0), JMats.mat_janaki_white, true)
+	_add_box(term, "TowerCab", Vector3(11, 10.6, -2), Vector3(5.6, 1.6, 5.6), JMats.mat_glass, false, 300.0)
+
+	# 3 Safe Helipads (Airport Apron, Janak Chowk Open Area, Pond Ghats Open Area)
+	_add_helipad(ap, "Helipad_Airport", Vector3(35.0, 0.055, 282.0))
+	_add_helipad(ap, "Helipad_JanakChowk", Vector3(32.0, 0.03, -48.0))
+	_add_helipad(ap, "Helipad_PondGhats", Vector3(175.0, 0.03, 185.0))
+
+func _add_helipad(parent: Node3D, pad_name: String, pos: Vector3) -> void:
+	var pad := Node3D.new()
+	pad.name = pad_name
+	pad.position = pos
+	parent.add_child(pad)
+	_add_cylinder(pad, "PadBase", Vector3.ZERO, 6.2, 0.05, JMats.mat_curb, false)
+	_add_box(pad, "H_Left", Vector3(-1.4, 0.03, 0), Vector3(0.55, 0.02, 4.2), JMats.mat_lane_white, false, 220.0)
+	_add_box(pad, "H_Right", Vector3(1.4, 0.03, 0), Vector3(0.55, 0.02, 4.2), JMats.mat_lane_white, false, 220.0)
+	_add_box(pad, "H_Cross", Vector3(0, 0.03, 0), Vector3(2.8, 0.02, 0.55), JMats.mat_lane_white, false, 220.0)

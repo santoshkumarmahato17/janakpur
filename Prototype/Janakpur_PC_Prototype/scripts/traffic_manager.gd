@@ -28,6 +28,12 @@ func _ready() -> void:
 	_spawn_traffic_signals()
 	_init_traffic_routes()
 	_spawn_traffic_pool()
+	call_deferred("_register_railway_crossing")
+
+func _register_railway_crossing() -> void:
+	var rc := get_node_or_null("../RailwayManager/RailwayCrossing")
+	if rc and not (rc in _signals):
+		_signals.append(rc)
 
 func _init_shared_materials() -> void:
 	var colors := [

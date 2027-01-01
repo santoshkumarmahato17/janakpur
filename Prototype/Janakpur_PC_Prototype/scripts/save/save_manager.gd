@@ -61,11 +61,17 @@ func collect_world_state(world: Node) -> Dictionary:
 			veh_name = v.name
 			veh_pos = v.global_position
 			veh_yaw = v.rotation.y
-			p_pos = v.global_position + Vector3(2.2, 0.2, 0.0)
+			p_pos = Vector3(v.global_position.x + 2.2, 0.8, v.global_position.z)
 			p_yaw = v.rotation.y
 		else:
 			p_pos = player.global_position
 			p_yaw = player.visual_root.rotation.y if player.visual_root else player.rotation.y
+			var interior_mgr := world.get_node_or_null("BuildingInteriorManager")
+			if interior_mgr and interior_mgr.has_method("is_inside_interior") and interior_mgr.is_inside_interior():
+				p_pos = interior_mgr.exterior_exit_pos
+			var rail_mgr := world.get_node_or_null("RailwayManager")
+			if rail_mgr and rail_mgr.has_method("is_player_on_train") and rail_mgr.is_player_on_train():
+				p_pos = Vector3(120.0, 1.35, -240.5)
 
 	var completed_ids: Array = []
 	var available_ids: Array = []

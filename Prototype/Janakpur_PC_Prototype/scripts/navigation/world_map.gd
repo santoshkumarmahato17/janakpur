@@ -31,7 +31,9 @@ const ROADS := [
 	[-135.0, -45.0, 10.0, 170.0, false],  # JanakiApproach_NS
 	[-70.0, -130.0, 140.0, 6.0, true],    # MarketLane_North
 	[-90.0, 95.0, 180.0, 6.0, true],      # MarketLane_South
-	[-75.0, -45.0, 6.0, 170.0, true]      # BazaarAlley_01
+	[-75.0, -45.0, 6.0, 170.0, true],     # BazaarAlley_01
+	[0.0, 315.0, 360.0, 22.0, false],     # Airport Runway
+	[15.0, 282.0, 70.0, 22.0, false]      # Airport Apron
 ]
 
 # Verified building footprints: [cx, cz, w, d, type (0=shop, 1=house, 2=landmark, 3=police)]
@@ -71,7 +73,10 @@ func _init_static_markers() -> void:
 		MapMarkerScript.new("ganga", "Ganga Sagar", Vector3(268, 0, 133), MapMarkerScript.MarkerType.POND, Color(0.35, 0.74, 0.98)),
 		MapMarkerScript.new("police", "Police Station", Vector3(-155, 0, 32), MapMarkerScript.MarkerType.POLICE, Color(0.32, 0.58, 1.0)),
 		MapMarkerScript.new("market", "Market Area", Vector3(-72, 0, -45), MapMarkerScript.MarkerType.DISTRICT, Color(0.86, 0.76, 0.58)),
-		MapMarkerScript.new("residential", "Residential Area", Vector3(-125, 0, 95), MapMarkerScript.MarkerType.DISTRICT, Color(0.74, 0.84, 0.70))
+		MapMarkerScript.new("residential", "Residential Area", Vector3(-125, 0, 95), MapMarkerScript.MarkerType.DISTRICT, Color(0.74, 0.84, 0.70)),
+		MapMarkerScript.new("airport", "Janakpur Airport (JKR)", Vector3(0, 0, 315), MapMarkerScript.MarkerType.LANDMARK, Color(0.85, 0.90, 0.98)),
+		MapMarkerScript.new("railway_station", "Janakpur Railway Station", Vector3(120, 0, -248), MapMarkerScript.MarkerType.LANDMARK, Color(0.95, 0.56, 0.28)),
+		MapMarkerScript.new("railway_crossing", "Railway Crossing", Vector3(0, 0, -235), MapMarkerScript.MarkerType.DISTRICT, Color(0.95, 0.42, 0.35))
 	]
 
 func open_view() -> void:
@@ -180,6 +185,12 @@ func _on_canvas_draw() -> void:
 		var col := Color(0.26, 0.27, 0.29) if r[4] else Color(0.21, 0.22, 0.24)
 		map_canvas.draw_rect(rr, col)
 
+	# 4.5 Railway Track & Station Footprint (z = -235)
+	var track_l := world_to_screen(-330.0, -235.0)
+	var track_r := world_to_screen(330.0, -235.0)
+	map_canvas.draw_line(track_l, track_r, Color(0.72, 0.54, 0.38), 3.0)
+	map_canvas.draw_rect(_world_rect(120.0, -248.0, 42.0, 18.0), Color(0.78, 0.48, 0.32))
+
 	# 5. Buildings & Landmarks
 	for b: Array in BUILDINGS:
 		var br := _world_rect(b[0], b[1], b[2], b[3])
@@ -231,6 +242,14 @@ func _on_canvas_draw() -> void:
 		var wp := world_to_screen(_nav_mgr.waypoint_pos.x, _nav_mgr.waypoint_pos.z)
 		map_canvas.draw_circle(wp, 7.0, Color(0.18, 0.88, 0.96))
 		map_canvas.draw_string(font, wp + Vector2(10, 4), "WAYPOINT", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.45, 0.94, 1.0))
+
+	# 9.5 Live Train Marker
+	var rail_mgr := _map_mgr.get_node_or_null("../RailwayManager") if _map_mgr else null
+	if rail_mgr and rail_mgr.train and rail_mgr.train.locomotive:
+		var tpos: Vector3 = rail_mgr.train.locomotive.global_position
+		var tp := world_to_screen(tpos.x, tpos.z)
+		map_canvas.draw_rect(Rect2(tp - Vector2(9, 4), Vector2(18, 8)), Color(0.95, 0.25, 0.20))
+		map_canvas.draw_string(font, tp + Vector2(12, 4), "TRAIN", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.75, 0.65))
 
 	# 10. Player Directional Arrow
 	if _nav_mgr:
