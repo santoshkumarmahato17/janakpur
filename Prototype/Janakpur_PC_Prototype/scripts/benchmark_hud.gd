@@ -73,6 +73,20 @@ var _auto_p27_vis: bool = false
 var _auto_p27_5_test: bool = false
 var _auto_p27_5_vis: bool = false
 var _auto_clarity_vis: bool = false
+var _auto_p29_test: bool = false
+var _auto_p29_vis: bool = false
+var _auto_p30_test: bool = false
+var _auto_p30_vis: bool = false
+var _bus_stop_mgr: Node3D = null
+var _p30_elapsed: float = 0.0
+var _p30_stage: int = 0
+var _p30_anim_ok: bool = false
+var _p30_npc_greet_ok: bool = false
+var _p30_bus_stop_ok: bool = false
+var _p30_bus_board_exit_ok: bool = false
+var _p29_elapsed: float = 0.0
+var _p29_bus_start: Vector3 = Vector3.ZERO
+var _p29_mini_start: Vector3 = Vector3.ZERO
 var _p27_5_stage: int = 0
 var _p27_5_elapsed: float = 0.0
 var _p27_5_samples: Array[float] = []
@@ -241,6 +255,7 @@ func _ready() -> void:
 	_shop_mgr = get_node_or_null("../ShopManager")
 	_interior_mgr = get_node_or_null("../BuildingInteriorManager")
 	_railway_mgr = get_node_or_null("../RailwayManager")
+	_bus_stop_mgr = get_node_or_null("../BusStopManager")
 	if "--auto-phase9-test" in OS.get_cmdline_user_args():
 		_auto_p9 = true
 		print("PHASE9_TEST_START")
@@ -414,6 +429,26 @@ func _ready() -> void:
 		_auto_clarity_vis = true
 		DirAccess.make_dir_recursive_absolute("D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Clarity/")
 		print("CLARITY_VISUALS_START")
+	elif "--auto-phase29-test" in OS.get_cmdline_user_args():
+		_auto_p29_test = true
+		print("PHASE29_TEST_START")
+	elif "--auto-phase29-visuals" in OS.get_cmdline_user_args():
+		_auto_p29_vis = true
+		DirAccess.make_dir_recursive_absolute("D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Phase29/")
+		_vis_cam = Camera3D.new()
+		_vis_cam.far = 500.0
+		add_child(_vis_cam)
+		print("PHASE29_VISUALS_START")
+	elif "--auto-phase30-test" in OS.get_cmdline_user_args():
+		_auto_p30_test = true
+		print("PHASE30_TEST_START")
+	elif "--auto-phase30-visuals" in OS.get_cmdline_user_args():
+		_auto_p30_vis = true
+		DirAccess.make_dir_recursive_absolute("D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Phase30/")
+		_vis_cam = Camera3D.new()
+		_vis_cam.far = 500.0
+		add_child(_vis_cam)
+		print("PHASE30_VISUALS_START")
 
 	call_deferred("_apply_startup_settings_and_save")
 
@@ -523,6 +558,10 @@ func _process(delta: float) -> void:
 			extra = "\n>>> Press [E] to Board Janakpur Express <<<"
 		elif _player and _railway_mgr and _railway_mgr.is_near_station_info(_player.global_position):
 			extra = "\n>>> Press [E] for Railway Station Schedule <<<"
+		elif _player and _bus_stop_mgr and _bus_stop_mgr.is_player_on_bus():
+			extra = "\n>>> Riding Public Transport (Press [E] at stop to exit) <<<"
+		elif _player and _bus_stop_mgr and _bus_stop_mgr.find_boardable_bus(_player.global_position) != null:
+			extra = "\n>>> Press [E] to Board Public Transport <<<"
 		elif _player and not _player.nearby_shop.is_empty():
 			extra = "\n>>> Press [E] to Shop at %s <<<" % String(_player.nearby_shop["name"])
 		if _player and _player.active_interior_message != "":
@@ -603,6 +642,14 @@ func _process(delta: float) -> void:
 		_run_phase27_5_visual_captures()
 	elif _auto_clarity_vis and _player and _car and _moto and _erick and _plane and _heli and _interior_mgr and _railway_mgr:
 		_run_clarity_visual_captures()
+	elif _auto_p29_test and _traf_mgr and _npc_mgr:
+		_run_phase29_tests(delta, fps, frame_ms, mem_mb)
+	elif _auto_p29_vis and _traf_mgr and _npc_mgr:
+		_run_phase29_visual_captures()
+	elif _auto_p30_test and _player and _bus_stop_mgr and _npc_mgr:
+		_run_phase30_tests(delta, fps, frame_ms, mem_mb)
+	elif _auto_p30_vis and _player and _bus_stop_mgr and _npc_mgr:
+		_run_phase30_visual_captures()
 
 func _run_phase9_tests(delta: float, fps: int, frame_ms: float, mem_mb: float) -> void:
 	_elapsed += delta
@@ -2921,4 +2968,178 @@ func _run_clarity_visual_captures() -> void:
 
 func _save_clarity(fname: String) -> void:
 	get_viewport().get_texture().get_image().save_png("D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Clarity/" + fname)
+
+func _run_phase29_tests(delta: float, fps: int, frame_ms: float, mem_mb: float) -> void:
+	_p29_elapsed += delta
+	_fps_samples.append(float(fps))
+	var bus: CharacterBody3D = null
+	var minibus: CharacterBody3D = null
+	for v: CharacterBody3D in _traf_mgr._vehicles:
+		if v.vehicle_type == v.VehicleType.CITY_BUS:
+			bus = v
+		elif v.vehicle_type == v.VehicleType.MINIBUS:
+			minibus = v
+	if _p29_bus_start == Vector3.ZERO and bus:
+		_p29_bus_start = bus.global_position
+	if _p29_mini_start == Vector3.ZERO and minibus:
+		_p29_mini_start = minibus.global_position
+	if _p29_elapsed >= 2.2:
+		var sum_f := 0.0
+		for v in _fps_samples:
+			sum_f += v
+		var avg_fps := sum_f / maxf(1.0, float(_fps_samples.size()))
+		var bus_ok: bool = bus != null and bus.global_position.distance_to(_p29_bus_start) > 2.0
+		var mini_ok: bool = minibus != null and minibus.global_position.distance_to(_p29_mini_start) > 2.0
+		var traf_ok: bool = _traf_mgr.get_total_traffic_count() == 7 and _traf_mgr.get_active_traffic_count() >= 1
+		var npc_ok: bool = _npc_mgr.get_total_npc_count() == 12 and _npc_mgr.get_active_npc_count() >= 1
+		print("P29_CITY_BUS_ACTIVE_MOVE: %s" % str(bus_ok))
+		print("P29_MINIBUS_ACTIVE_MOVE: %s" % str(mini_ok))
+		print("P29_TRAFFIC_COUNT: %d (active=%d) ok=%s" % [_traf_mgr.get_total_traffic_count(), _traf_mgr.get_active_traffic_count(), str(traf_ok)])
+		print("P29_NPC_COUNT: %d (active=%d) ok=%s" % [_npc_mgr.get_total_npc_count(), _npc_mgr.get_active_npc_count(), str(npc_ok)])
+		print("P29_AVG_FPS: %.1f" % avg_fps)
+		print("P29_MAX_DRAWS: %d" % _max_draw_calls)
+		print("P29_LAST_FRAME_MS: %.2f" % frame_ms)
+		print("P29_STATIC_MEM_MB: %.1f" % mem_mb)
+		print("PHASE29_TEST_END")
+		get_tree().quit(0)
+
+func _run_phase29_visual_captures() -> void:
+	_vis_wait += 1
+	if _vis_wait < 6:
+		return
+	_vis_wait = 0
+	var bus: CharacterBody3D = null
+	var minibus: CharacterBody3D = null
+	for v: CharacterBody3D in _traf_mgr._vehicles:
+		if v.vehicle_type == v.VehicleType.CITY_BUS:
+			bus = v
+		elif v.vehicle_type == v.VehicleType.MINIBUS:
+			minibus = v
+	if _vis_step == 0:
+		visible = false
+		_vis_cam.current = true
+		if bus:
+			bus.global_position = Vector3(3.5, 0.2, -32.0)
+			bus.rotation.y = PI
+			_vis_cam.look_at_from_position(Vector3(12.0, 3.2, -41.0), Vector3(3.5, 1.5, -32.0), Vector3.UP)
+	elif _vis_step == 1:
+		_save_p29("01_city_bus.png")
+		if minibus:
+			minibus.global_position = Vector3(-32.0, 0.2, -3.5)
+			minibus.rotation.y = PI * 0.5
+			_vis_cam.look_at_from_position(Vector3(-40.0, 2.8, -11.0), Vector3(-32.0, 1.2, -3.5), Vector3.UP)
+	elif _vis_step == 2:
+		_save_p29("02_minibus.png")
+		_vis_cam.look_at_from_position(Vector3(24.0, 6.5, 24.0), Vector3(0.0, 1.2, 0.0), Vector3.UP)
+	elif _vis_step == 3:
+		_save_p29("03_janak_chowk_traffic.png")
+		_vis_cam.look_at_from_position(Vector3(-30.0, 3.2, 6.0), Vector3(-68.0, 1.4, 15.0), Vector3.UP)
+	else:
+		_save_p29("04_market_street_activity.png")
+		print("PHASE29_VISUALS_END")
+		get_tree().quit(0)
+	_vis_step += 1
+
+func _save_p29(fname: String) -> void:
+	get_viewport().get_texture().get_image().save_png("D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Phase29/" + fname)
+
+func _run_phase30_tests(delta: float, fps: int, frame_ms: float, mem_mb: float) -> void:
+	_p30_elapsed += delta
+	_fps_samples.append(float(fps))
+	match _p30_stage:
+		0:
+			var has_humanoid: bool = _player._p_leg_l != null and _player._p_arm_r != null and _player._p_torso != null
+			_player.set_scripted_movement(true, Vector2(0, -1), true)
+			_p30_anim_ok = has_humanoid
+			_p30_stage = 1
+		1:
+			if _p30_elapsed >= 0.45:
+				var leg_moved: bool = absf(_player._p_leg_l.rotation.x) > 0.05
+				_p30_anim_ok = _p30_anim_ok and leg_moved and _player.get_state_name() == "RUN"
+				_player.set_scripted_movement(false, Vector2.ZERO, false)
+				# NPC greeting animation
+				var npc: Node3D = _npc_mgr._npcs[0] if _npc_mgr._npcs.size() > 0 else null
+				if npc:
+					npc.start_interaction(_player)
+					_p30_npc_greet_ok = npc._greet_timer > 0.5
+					npc.end_interaction()
+				# Bus stops & bus boarding
+				_p30_bus_stop_ok = _bus_stop_mgr.stop_positions.size() == 3
+				var bus: CharacterBody3D = null
+				for v: CharacterBody3D in _traf_mgr._vehicles:
+					if v.vehicle_type == v.VehicleType.CITY_BUS:
+						bus = v
+						break
+				if bus:
+					bus.global_position = Vector3(18.0, 0.2, -5.0)
+					bus._bus_stop_wait = 3.0
+					bus._current_speed = 0.0
+					_player.global_position = Vector3(18.0, 1.0, -10.0)
+					var found: CharacterBody3D = _bus_stop_mgr.find_boardable_bus(_player.global_position)
+					var boarded: bool = found != null and _bus_stop_mgr.board_bus(_player, found)
+					var exited: bool = _bus_stop_mgr.exit_bus(_player)
+					_p30_bus_board_exit_ok = boarded and exited and not _bus_stop_mgr.is_player_on_bus()
+				_p30_stage = 2
+		2:
+			if _p30_elapsed >= 1.5:
+				var sum_f := 0.0
+				for v in _fps_samples:
+					sum_f += v
+				var avg_fps := sum_f / maxf(1.0, float(_fps_samples.size()))
+				print("P30_HUMANOID_ANIM_OK: %s" % str(_p30_anim_ok))
+				print("P30_NPC_GREET_OK: %s" % str(_p30_npc_greet_ok))
+				print("P30_BUS_STOPS_OK: %s" % str(_p30_bus_stop_ok))
+				print("P30_BUS_BOARD_EXIT_OK: %s" % str(_p30_bus_board_exit_ok))
+				print("P30_AVG_FPS: %.1f" % avg_fps)
+				print("P30_MAX_DRAWS: %d" % _max_draw_calls)
+				print("P30_LAST_FRAME_MS: %.2f" % frame_ms)
+				print("P30_STATIC_MEM_MB: %.1f" % mem_mb)
+				print("PHASE30_TEST_END")
+				get_tree().quit(0)
+
+func _run_phase30_visual_captures() -> void:
+	_vis_wait += 1
+	if _vis_wait < 6:
+		return
+	_vis_wait = 0
+	if _vis_step == 0:
+		visible = false
+		_vis_cam.current = true
+		_player.global_position = Vector3(-4.0, 1.0, 14.0)
+		_player.set_scripted_movement(true, Vector2(0, -1), true)
+		_vis_cam.look_at_from_position(Vector3(-1.2, 2.2, 16.5), Vector3(-4.0, 1.0, 13.0), Vector3.UP)
+	elif _vis_step == 1:
+		_save_p30("01_player_humanoid_running.png")
+		_player.set_scripted_movement(false, Vector2.ZERO, false)
+		_vis_cam.look_at_from_position(Vector3(24.0, 2.8, -19.0), Vector3(18.0, 1.2, -12.5), Vector3.UP)
+	elif _vis_step == 2:
+		_save_p30("02_janakpur_bus_stop.png")
+		var bus: CharacterBody3D = null
+		for v: CharacterBody3D in _traf_mgr._vehicles:
+			if v.vehicle_type == v.VehicleType.CITY_BUS:
+				bus = v
+				break
+		if bus:
+			bus.global_position = Vector3(18.0, 0.2, -5.0)
+			bus.rotation.y = PI * 0.5
+			bus._bus_stop_wait = 3.0
+			bus._current_speed = 0.0
+		_player.global_position = Vector3(18.0, 1.0, -10.0)
+		_vis_cam.look_at_from_position(Vector3(25.0, 3.0, -14.0), Vector3(18.0, 1.3, -6.5), Vector3.UP)
+	elif _vis_step == 3:
+		_save_p30("03_bus_at_stop_boarding.png")
+		if _npc_mgr._npcs.size() > 0:
+			var npc: Node3D = _npc_mgr._npcs[0]
+			npc.global_position = Vector3(-6.0, 0.1, 14.0)
+			_player.global_position = Vector3(-6.0, 1.0, 16.0)
+			npc.start_interaction(_player)
+			_vis_cam.look_at_from_position(Vector3(-3.5, 2.1, 17.5), Vector3(-6.0, 1.1, 14.5), Vector3.UP)
+	else:
+		_save_p30("04_npc_greeting_interaction.png")
+		print("PHASE30_VISUALS_END")
+		get_tree().quit(0)
+	_vis_step += 1
+
+func _save_p30(fname: String) -> void:
+	get_viewport().get_texture().get_image().save_png("D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Phase30/" + fname)
 	print("SAVED_P24_SHOT: " + fname)

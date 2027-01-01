@@ -3,6 +3,8 @@ extends CharacterBody3D
 ## Supports smooth WASD movement, walk/run, jump/gravity, building collision,
 ## camera-relative steering, and animation-ready state hooks.
 
+const NPCMeshBuilder := preload("res://scripts/npc_mesh_builder.gd")
+
 enum PlayerState { IDLE, WALK, RUN, JUMP }
 
 signal state_changed(new_state: PlayerState)
@@ -43,18 +45,58 @@ var _mission_mgr: Node3D = null
 var _shop_mgr: Node3D = null
 var _interior_mgr: Node3D = null
 var _railway_mgr: Node3D = null
+var _bus_stop_mgr: Node3D = null
 var _shop_ui: Control = null
 var _footstep_timer: float = 0.0
+var _anim_root: Node3D = null
+var _p_torso: Node3D = null
+var _p_head: Node3D = null
+var _p_arm_l: Node3D = null
+var _p_arm_r: Node3D = null
+var _p_leg_l: Node3D = null
+var _p_leg_r: Node3D = null
+var _anim_phase: float = 0.0
+var _was_on_floor: bool = true
+var _landing_timer: float = 0.0
 
 func _ready() -> void:
 	_mission_mgr = get_node_or_null("../MissionManager")
 	_shop_mgr = get_node_or_null("../ShopManager")
 	_interior_mgr = get_node_or_null("../BuildingInteriorManager")
 	_railway_mgr = get_node_or_null("../RailwayManager")
+	_bus_stop_mgr = get_node_or_null("../BusStopManager")
 	_shop_ui = get_node_or_null("../BenchmarkHUD/ShopUI")
+	_build_humanoid_visuals()
 	var args := OS.get_cmdline_user_args()
-	if not ("--auto-phase5-test" in args or "--auto-phase6-test" in args or "--auto-phase7-test" in args or "--auto-phase8-test" in args or "--auto-phase9-test" in args or "--auto-phase95-visuals" in args or "--auto-phase95-gameplay" in args or "--auto-phase10-visuals" in args or "--auto-phase11-visuals" in args or "--auto-phase12-test" in args or "--auto-phase12-visuals" in args or "--auto-phase13-test" in args or "--auto-phase13-visuals" in args or "--auto-phase14-test" in args or "--auto-phase14-visuals" in args or "--auto-phase15-test" in args or "--auto-phase15-visuals" in args or "--auto-phase16-test" in args or "--auto-phase16-visuals" in args or "--auto-phase17-test" in args or "--auto-phase17-visuals" in args or "--auto-phase18-soak" in args or "--auto-phase19-test" in args or "--auto-phase19-cross-load" in args or "--auto-phase20-test" in args or "--auto-phase21-test" in args or "--auto-phase21-visuals" in args or "--auto-phase22-test" in args or "--auto-phase23-test" in args or "--auto-phase23-visuals" in args or "--auto-phase24-test" in args or "--auto-phase24-visuals" in args or "--auto-phase25-test" in args or "--auto-phase25-visuals" in args or "--auto-phase26-test" in args or "--auto-phase26-visuals" in args or "--auto-phase27-test" in args or "--auto-phase27-visuals" in args or "--auto-phase27-5-test" in args or "--auto-phase27-5-visuals" in args or "--auto-clarity-visuals" in args):
+	if not ("--auto-phase5-test" in args or "--auto-phase6-test" in args or "--auto-phase7-test" in args or "--auto-phase8-test" in args or "--auto-phase9-test" in args or "--auto-phase95-visuals" in args or "--auto-phase95-gameplay" in args or "--auto-phase10-visuals" in args or "--auto-phase11-visuals" in args or "--auto-phase12-test" in args or "--auto-phase12-visuals" in args or "--auto-phase13-test" in args or "--auto-phase13-visuals" in args or "--auto-phase14-test" in args or "--auto-phase14-visuals" in args or "--auto-phase15-test" in args or "--auto-phase15-visuals" in args or "--auto-phase16-test" in args or "--auto-phase16-visuals" in args or "--auto-phase17-test" in args or "--auto-phase17-visuals" in args or "--auto-phase18-soak" in args or "--auto-phase19-test" in args or "--auto-phase19-cross-load" in args or "--auto-phase20-test" in args or "--auto-phase21-test" in args or "--auto-phase21-visuals" in args or "--auto-phase22-test" in args or "--auto-phase23-test" in args or "--auto-phase23-visuals" in args or "--auto-phase24-test" in args or "--auto-phase24-visuals" in args or "--auto-phase25-test" in args or "--auto-phase25-visuals" in args or "--auto-phase26-test" in args or "--auto-phase26-visuals" in args or "--auto-phase27-test" in args or "--auto-phase27-visuals" in args or "--auto-phase27-5-test" in args or "--auto-phase27-5-visuals" in args or "--auto-clarity-visuals" in args or "--auto-phase29-test" in args or "--auto-phase29-visuals" in args or "--auto-phase30-test" in args or "--auto-phase30-visuals" in args):
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func _build_humanoid_visuals() -> void:
+	var old_body := visual_root.get_node_or_null("BodyMesh")
+	if old_body:
+		old_body.visible = false
+	var old_visor := visual_root.get_node_or_null("ForwardVisor")
+	if old_visor:
+		old_visor.visible = false
+	_anim_root = Node3D.new()
+	_anim_root.name = "PlayerHumanoid"
+	_anim_root.position.y = -0.9
+	visual_root.add_child(_anim_root)
+	var top_mat := StandardMaterial3D.new()
+	top_mat.albedo_color = Color(0.84, 0.34, 0.20)
+	top_mat.roughness = 0.72
+	var bot_mat := StandardMaterial3D.new()
+	bot_mat.albedo_color = Color(0.18, 0.22, 0.30)
+	bot_mat.roughness = 0.80
+	var parts: Dictionary = NPCMeshBuilder.populate_humanoid(
+		_anim_root, NPCMeshBuilder.ClothingStyle.CASUAL_SHIRT, 0, 0, top_mat, bot_mat, false, false
+	)
+	_p_torso = parts.get("torso")
+	_p_head = parts.get("head_pivot")
+	_p_arm_l = parts.get("left_arm")
+	_p_arm_r = parts.get("right_arm")
+	_p_leg_l = parts.get("left_leg")
+	_p_leg_r = parts.get("right_leg")
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
@@ -91,6 +133,15 @@ func _unhandled_input(event: InputEvent) -> void:
 				var r_msg: String = _railway_mgr.try_board_or_exit(self)
 				if r_msg != "":
 					active_interior_message = r_msg
+			elif _bus_stop_mgr and _bus_stop_mgr.is_player_on_bus():
+				if _bus_stop_mgr.exit_bus(self):
+					active_interior_message = "Exited public transport bus."
+				else:
+					active_interior_message = "Wait for bus to stop before exiting."
+			elif _bus_stop_mgr:
+				var b_veh: CharacterBody3D = _bus_stop_mgr.find_boardable_bus(global_position)
+				if b_veh and _bus_stop_mgr.board_bus(self, b_veh):
+					active_interior_message = "Boarded public transport! Press [E] at a stop to exit."
 			elif nearby_furniture:
 				var f_res: Dictionary = nearby_furniture.interact()
 				var s_id: String = str(f_res.get("shop_id", ""))
@@ -167,7 +218,13 @@ func _physics_process(delta: float) -> void:
 		visual_root.rotation.y = lerp_angle(visual_root.rotation.y, target_angle, clampf(turn_speed * delta, 0.0, 1.0))
 
 	move_and_slide()
+	if not _was_on_floor and is_on_floor():
+		_landing_timer = 0.22
+	_was_on_floor = is_on_floor()
+	if _landing_timer > 0.0:
+		_landing_timer = maxf(0.0, _landing_timer - delta)
 	_update_animation_state(move_dir != Vector3.ZERO, is_running)
+	_update_humanoid_animation(delta, is_running)
 	if on_ground and move_dir != Vector3.ZERO:
 		_footstep_timer += delta
 		var step_iv := 0.28 if is_running else 0.42
@@ -189,6 +246,37 @@ func _update_animation_state(has_move_input: bool, is_running: bool) -> void:
 	if next_state != current_state:
 		current_state = next_state
 		state_changed.emit(current_state)
+
+func _update_humanoid_animation(delta: float, is_running: bool) -> void:
+	if _p_leg_l == null or _p_leg_r == null:
+		return
+	var horiz_spd := Vector2(velocity.x, velocity.z).length()
+	if not is_on_floor():
+		_p_leg_l.rotation.x = lerp_angle(_p_leg_l.rotation.x, 0.35, 10.0 * delta)
+		_p_leg_r.rotation.x = lerp_angle(_p_leg_r.rotation.x, -0.25, 10.0 * delta)
+		_p_arm_l.rotation.x = lerp_angle(_p_arm_l.rotation.x, -0.45, 10.0 * delta)
+		_p_arm_r.rotation.x = lerp_angle(_p_arm_r.rotation.x, 0.35, 10.0 * delta)
+		_p_torso.rotation.x = lerp_angle(_p_torso.rotation.x, 0.06, 8.0 * delta)
+	elif horiz_spd > 0.35:
+		var freq: float = clampf(horiz_spd * (1.2 if is_running else 1.35), 5.0, 12.0)
+		var amp: float = 0.78 if is_running else 0.52
+		_anim_phase += delta * freq
+		var swing := sin(_anim_phase) * amp
+		_p_leg_l.rotation.x = swing
+		_p_leg_r.rotation.x = -swing
+		_p_arm_l.rotation.x = -swing * 0.8
+		_p_arm_r.rotation.x = swing * 0.8
+		_p_torso.rotation.x = lerp_angle(_p_torso.rotation.x, -0.10 if is_running else -0.03, 10.0 * delta)
+		_anim_root.position.y = -0.9 + absf(sin(_anim_phase)) * (0.05 if is_running else 0.03)
+	else:
+		_anim_phase += delta * 2.0
+		_p_leg_l.rotation.x = move_toward(_p_leg_l.rotation.x, 0.0, 8.0 * delta)
+		_p_leg_r.rotation.x = move_toward(_p_leg_r.rotation.x, 0.0, 8.0 * delta)
+		_p_arm_l.rotation.x = move_toward(_p_arm_l.rotation.x, 0.0, 7.0 * delta)
+		_p_arm_r.rotation.x = move_toward(_p_arm_r.rotation.x, 0.0, 7.0 * delta)
+		_p_torso.rotation.x = lerp_angle(_p_torso.rotation.x, 0.0, 8.0 * delta)
+		var squash := -0.08 * (_landing_timer / 0.22) if _landing_timer > 0.0 else 0.0
+		_anim_root.position.y = -0.9 + sin(_anim_phase) * 0.012 + squash
 
 func get_state_name() -> String:
 	match current_state:

@@ -7,7 +7,7 @@ const VehicleAudioScript := preload("res://scripts/audio/vehicle_audio.gd")
 ## IDLE, ACCELERATING, CRUISING, BRAKING, STOPPED, TURNING, WAITING.
 ## Supports Sedan, Hatchback, Delivery, Motorcycle, and E-Rickshaw types.
 
-enum VehicleType { SEDAN, HATCHBACK, DELIVERY, MOTORCYCLE, ERICKSHAW }
+enum VehicleType { SEDAN, HATCHBACK, DELIVERY, MOTORCYCLE, ERICKSHAW, CITY_BUS, MINIBUS }
 enum AIState { IDLE, ACCELERATING, CRUISING, BRAKING, STOPPED, TURNING, WAITING }
 
 @export var cruise_speed: float = 10.5
@@ -43,6 +43,9 @@ var _distance_to_player: float = 0.0
 var _signal_check_timer: float = 0.0
 var _cached_signal_stop: bool = false
 var _veh_audio: Node3D = null
+var _bus_stop_wait: float = 0.0
+var _bus_stop_cooldown: float = 0.0
+var _bus_stop_positions: Array[Vector3] = []
 
 func _ready() -> void:
 	_last_pos = global_position
@@ -73,6 +76,27 @@ func configure_vehicle(id_str: String, v_type: VehicleType, body_mat: Material, 
 			_paint_mat, canopy_mat, JMats.mat_mithila_band,
 			VehicleMeshBuilder.mat_headlight, _tail_mat, _rev_mat
 		)
+	elif v_type == VehicleType.CITY_BUS or v_type == VehicleType.MINIBUS:
+		var is_bus := (v_type == VehicleType.CITY_BUS)
+		cruise_speed = 9.2 if is_bus else 10.2
+		acceleration_rate = 4.2 if is_bus else 5.2
+		brake_rate = 11.0 if is_bus else 12.5
+		turn_speed_rad = 2.4 if is_bus else 2.8
+		var stripe_mat := VehicleMeshBuilder.make_paint_material(Color(0.92, 0.48, 0.12) if is_bus else Color(0.18, 0.62, 0.36))
+		VehicleMeshBuilder.populate_public_transport(
+			visuals_root,
+			[wheel_fl, wheel_fr, wheel_rl, wheel_rr],
+			"CITY_BUS" if is_bus else "MINIBUS",
+			_paint_mat,
+			stripe_mat,
+			VehicleMeshBuilder.mat_headlight,
+			_tail_mat,
+			_rev_mat
+		)
+		var col_shape := $CollisionShape3D.shape as BoxShape3D
+		if col_shape:
+			col_shape.size = Vector3(2.25, 2.2, 7.1) if is_bus else Vector3(1.95, 1.9, 4.8)
+		forward_ray.position.z = -3.7 if is_bus else -2.55
 	else:
 		var type_key := "SEDAN"
 		match v_type:
@@ -145,6 +169,29 @@ func _physics_process(delta: float) -> void:
 		if _wait_timer <= 0.0:
 			current_state = AIState.ACCELERATING
 
+	if vehicle_type == VehicleType.CITY_BUS or vehicle_type == VehicleType.MINIBUS:
+		if _bus_stop_positions.is_empty():
+			var bsm := get_node_or_null("../../BusStopManager")
+			if bsm:
+				_bus_stop_positions = bsm.stop_positions
+		if _bus_stop_cooldown > 0.0:
+			_bus_stop_cooldown -= delta
+		if _bus_stop_wait > 0.0:
+			_bus_stop_wait -= delta
+			_current_speed = move_toward(_current_speed, 0.0, brake_rate * delta)
+			current_state = AIState.WAITING
+			velocity.x = 0.0
+			velocity.z = 0.0
+			move_and_slide()
+			return
+		elif _bus_stop_cooldown <= 0.0:
+			for sp: Vector3 in _bus_stop_positions:
+				if global_position.distance_to(sp) <= 9.5:
+					_bus_stop_wait = 3.5
+					_bus_stop_cooldown = 18.0
+					current_state = AIState.WAITING
+					return
+
 	var target: Vector3 = _route_points[_route_index]
 	var to_target := target - global_position
 	to_target.y = 0.0
@@ -165,9 +212,11 @@ func _physics_process(delta: float) -> void:
 	if forward_ray.is_colliding():
 		var col_pt := forward_ray.get_collision_point()
 		var obs_dist := global_position.distance_to(col_pt)
-		if obs_dist < 5.5:
+		var stop_gap: float = 7.2 if vehicle_type == VehicleType.CITY_BUS else 5.8
+		var slow_gap: float = 12.5 if vehicle_type == VehicleType.CITY_BUS else 10.0
+		if obs_dist < stop_gap:
 			must_stop = true
-		elif obs_dist < 9.5:
+		elif obs_dist < slow_gap:
 			should_slow = true
 
 	if not must_stop:
@@ -257,6 +306,9 @@ func _update_visuals(delta: float, angle_diff: float) -> void:
 	var brake_on := (current_state == AIState.BRAKING or current_state == AIState.STOPPED)
 	if _tail_mat:
 		_tail_mat.emission_energy_multiplier = 1.6 if brake_on else 0.35
+
+func is_stopped_at_bus_stop() -> bool:
+	return _bus_stop_wait > 0.0 and _current_speed < 0.8
 
 func get_state_name() -> String:
 	match current_state:

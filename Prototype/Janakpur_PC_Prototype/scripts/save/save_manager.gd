@@ -72,6 +72,9 @@ func collect_world_state(world: Node) -> Dictionary:
 			var rail_mgr := world.get_node_or_null("RailwayManager")
 			if rail_mgr and rail_mgr.has_method("is_player_on_train") and rail_mgr.is_player_on_train():
 				p_pos = Vector3(120.0, 1.35, -240.5)
+			var bus_mgr := world.get_node_or_null("BusStopManager")
+			if bus_mgr and bus_mgr.has_method("is_player_on_bus") and bus_mgr.is_player_on_bus():
+				p_pos = Vector3(18.0, 1.0, -10.5)
 
 	var completed_ids: Array = []
 	var available_ids: Array = []
