@@ -74,6 +74,7 @@ func set_weather(state: WeatherState, instant: bool = false) -> void:
 		cloudiness = _target_cloudiness
 		wetness = _target_wetness
 		_apply_wet_surface_materials()
+	set_process(_rain_particles.emitting or not is_equal_approx(cloudiness, _target_cloudiness) or not is_equal_approx(wetness, _target_wetness))
 
 func cycle_weather() -> void:
 	var next := (int(current_weather) + 1) % 4
@@ -102,7 +103,11 @@ func _process(delta: float) -> void:
 	if _rain_particles.emitting:
 		var cam := get_viewport().get_camera_3d()
 		if cam:
-			_rain_particles.global_position = cam.global_position + Vector3(0.0, 14.0, 0.0)
+			var target_pos := cam.global_position + Vector3(0.0, 14.0, 0.0)
+			if _rain_particles.global_position.distance_squared_to(target_pos) > 2.25:
+				_rain_particles.global_position = target_pos
+	elif not changed:
+		set_process(false)
 
 func _apply_wet_surface_materials() -> void:
 	if JMats.mat_asphalt:

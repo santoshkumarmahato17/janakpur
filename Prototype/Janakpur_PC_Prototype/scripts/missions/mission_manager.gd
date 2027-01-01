@@ -245,6 +245,9 @@ func _complete_current_objective(show_banner: bool) -> void:
 	obj.current_count = obj.required_count
 	obj.is_completed = true
 	objective_completed.emit(active_mission, obj)
+	var am := get_node_or_null("/root/AudioManager")
+	if am:
+		am.play_sfx_2d("mission_chime", -10.0)
 
 	active_objective_index += 1
 	if active_objective_index >= active_mission.objectives.size():

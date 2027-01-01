@@ -36,11 +36,12 @@ var nearby_npc: Node3D = null
 var active_dialogue_npc: Node3D = null
 var active_dialogue_text: String = ""
 var _mission_mgr: Node3D = null
+var _footstep_timer: float = 0.0
 
 func _ready() -> void:
 	_mission_mgr = get_node_or_null("../MissionManager")
 	var args := OS.get_cmdline_user_args()
-	if not ("--auto-phase5-test" in args or "--auto-phase6-test" in args or "--auto-phase7-test" in args or "--auto-phase8-test" in args or "--auto-phase9-test" in args or "--auto-phase95-visuals" in args or "--auto-phase95-gameplay" in args or "--auto-phase10-visuals" in args or "--auto-phase11-visuals" in args or "--auto-phase12-test" in args or "--auto-phase12-visuals" in args or "--auto-phase13-test" in args or "--auto-phase13-visuals" in args or "--auto-phase14-test" in args or "--auto-phase14-visuals" in args or "--auto-phase15-test" in args or "--auto-phase15-visuals" in args or "--auto-phase16-test" in args or "--auto-phase16-visuals" in args or "--auto-phase17-test" in args or "--auto-phase17-visuals" in args):
+	if not ("--auto-phase5-test" in args or "--auto-phase6-test" in args or "--auto-phase7-test" in args or "--auto-phase8-test" in args or "--auto-phase9-test" in args or "--auto-phase95-visuals" in args or "--auto-phase95-gameplay" in args or "--auto-phase10-visuals" in args or "--auto-phase11-visuals" in args or "--auto-phase12-test" in args or "--auto-phase12-visuals" in args or "--auto-phase13-test" in args or "--auto-phase13-visuals" in args or "--auto-phase14-test" in args or "--auto-phase14-visuals" in args or "--auto-phase15-test" in args or "--auto-phase15-visuals" in args or "--auto-phase16-test" in args or "--auto-phase16-visuals" in args or "--auto-phase17-test" in args or "--auto-phase17-visuals" in args or "--auto-phase18-soak" in args or "--auto-phase19-test" in args or "--auto-phase19-cross-load" in args or "--auto-phase20-test" in args):
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -134,6 +135,16 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 	_update_animation_state(move_dir != Vector3.ZERO, is_running)
+	if on_ground and move_dir != Vector3.ZERO:
+		_footstep_timer += delta
+		var step_iv := 0.28 if is_running else 0.42
+		if _footstep_timer >= step_iv:
+			_footstep_timer = 0.0
+			var am := get_node_or_null("/root/AudioManager")
+			if am:
+				am.play_sfx_2d("footstep", -18.0, randf_range(0.92, 1.08))
+	else:
+		_footstep_timer = 0.25
 
 func _update_animation_state(has_move_input: bool, is_running: bool) -> void:
 	var next_state := PlayerState.IDLE

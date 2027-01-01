@@ -144,8 +144,8 @@ func _build_roads_and_sidewalks() -> void:
 	_add_box(sidewalks, "Sidewalk_NS_West", Vector3(-9.0, 0.06, 0), Vector3(4.0, 0.12, 680), JMats.mat_sidewalk, true)
 	_add_box(sidewalks, "Sidewalk_NS_East", Vector3(9.0, 0.06, 0), Vector3(4.0, 0.12, 680), JMats.mat_sidewalk, true)
 
-	_add_box(sidewalks, "Curb_EW_N", Vector3(40, 0.07, -7.1), Vector3(680, 0.14, 0.25), JMats.mat_curb, false)
-	_add_box(sidewalks, "Curb_EW_S", Vector3(40, 0.07, 7.1), Vector3(680, 0.14, 0.25), JMats.mat_curb, false)
+	_add_box(sidewalks, "Curb_EW_N", Vector3(40, 0.07, -7.1), Vector3(680, 0.14, 0.25), JMats.mat_curb, false, 200.0)
+	_add_box(sidewalks, "Curb_EW_S", Vector3(40, 0.07, 7.1), Vector3(680, 0.14, 0.25), JMats.mat_curb, false, 200.0)
 
 	# Open Plazas around Janaki Mandir & Janak Chowk
 	_add_box(sidewalks, "JanakiMandir_Plaza", Vector3(-179, 0.04, -40), Vector3(95, 0.08, 70), JMats.mat_plaza, true)
@@ -276,7 +276,7 @@ func _build_residential_buildings() -> void:
 	res.add_child(ps)
 	_add_box(ps, "ParkingLot", Vector3(0, 0.03, -12), Vector3(28, 0.06, 14), JMats.mat_asphalt, false)
 	_add_box(ps, "StationBody", Vector3(0, 3.4, 2), Vector3(22, 6.8, 12), JMats.mat_janaki_cream, true)
-	_add_box(ps, "NavyBand", Vector3(0, 3.6, -4.05), Vector3(22.2, 0.8, 0.14), JMats.shop_sign_mats[4], false)
+	_add_box(ps, "NavyBand", Vector3(0, 3.6, -4.05), Vector3(22.2, 0.8, 0.14), JMats.shop_sign_mats[4], false, 220.0)
 	_add_box(ps, "Signboard", Vector3(0, 5.2, -4.12), Vector3(9.0, 1.1, 0.18), JMats.shop_sign_mats[4], false, 240.0)
 	_add_box(ps, "EntranceSteps", Vector3(0, 0.3, -4.8), Vector3(6.0, 0.6, 1.6), JMats.mat_plaza, true)
 	_add_box(ps, "EntranceDoor", Vector3(0, 1.8, -4.05), Vector3(3.0, 2.8, 0.14), JMats.mat_glass, false, 180.0)
@@ -319,8 +319,8 @@ func _build_street_furniture() -> void:
 		stall.position = st_pos
 		furn.add_child(stall)
 		_add_box(stall, "Counter", Vector3(0, 0.55, 0), Vector3(2.8, 1.1, 1.4), JMats.mat_wood, true)
-		_add_box(stall, "Canopy", Vector3(0, 2.2, 0), Vector3(3.1, 0.18, 1.8), JMats.shop_awning_mats[cat], false)
-		_add_box(stall, "MithilaTrim", Vector3(0, 2.05, 0.92), Vector3(3.0, 0.22, 0.06), JMats.mat_mithila_band, false)
+		_add_box(stall, "Canopy", Vector3(0, 2.2, 0), Vector3(3.1, 0.18, 1.8), JMats.shop_awning_mats[cat], false, 180.0)
+		_add_box(stall, "MithilaTrim", Vector3(0, 2.05, 0.92), Vector3(3.0, 0.22, 0.06), JMats.mat_mithila_band, false, 150.0)
 
 	# Terai Peepal / Banyan Trees batched via MultiMeshInstance3D (colliders kept per trunk)
 	var tree_spots := [

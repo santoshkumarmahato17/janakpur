@@ -12,8 +12,14 @@ config_version=5
 
 config/name="Janakpur PC Prototype"
 config/description="Phase 4 lightweight 800m x 800m greybox benchmark for Janakpur Open World (Candidate A)."
-run/main_scene="res://scenes/main_test.tscn"
+run/main_scene="res://scenes/ui/main_menu.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
+
+[autoload]
+
+SettingsManager="*res://scripts/save/settings_manager.gd"
+SaveManager="*res://scripts/save/save_manager.gd"
+AudioManager="*res://scripts/audio/audio_manager.gd"
 
 [display]
 

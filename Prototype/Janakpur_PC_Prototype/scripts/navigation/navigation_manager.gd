@@ -24,6 +24,9 @@ var _player: CharacterBody3D = null
 var _mission_mgr: Node3D = null
 var _waypoint_beacon: Node3D = null
 var _check_timer: float = 0.0
+var _cached_start_node: int = -1
+var _cached_end_node: int = -1
+var _cached_dest_pos: Vector3 = Vector3.INF
 
 func _ready() -> void:
 	_player = get_node_or_null("../Player")
@@ -34,6 +37,7 @@ func _ready() -> void:
 	_waypoint_beacon.name = "NavigationBeacon"
 	add_child(_waypoint_beacon)
 	_waypoint_beacon.set_marker_visible(false, false, false)
+	set_process(false)
 
 func _build_road_graph() -> void:
 	# Exact verified intersections from janakpur_world_builder.gd
@@ -95,6 +99,7 @@ func set_destination(world_pos: Vector3, label: String = "Custom Waypoint") -> v
 	waypoint_label = label
 	_waypoint_beacon.global_position = waypoint_pos
 	_waypoint_beacon.set_marker_visible(true, false, false)
+	set_process(true)
 	_recompute_route()
 	destination_changed.emit(true, waypoint_label, waypoint_pos)
 
@@ -105,7 +110,11 @@ func clear_destination() -> void:
 	waypoint_label = ""
 	active_route.clear()
 	is_road_route = false
+	_cached_start_node = -1
+	_cached_end_node = -1
+	_cached_dest_pos = Vector3.INF
 	_waypoint_beacon.set_marker_visible(false, false, false)
+	set_process(false)
 	destination_changed.emit(false, "", Vector3.ZERO)
 	route_updated.emit(active_route)
 
@@ -129,6 +138,11 @@ func _recompute_route() -> void:
 
 	var start_idx := _find_nearest_node(start_pos)
 	var end_idx := _find_nearest_node(end_pos)
+	if start_idx == _cached_start_node and end_idx == _cached_end_node and _cached_dest_pos.distance_squared_to(end_pos) < 0.25 and active_route.size() >= 2:
+		return
+	_cached_start_node = start_idx
+	_cached_end_node = end_idx
+	_cached_dest_pos = end_pos
 	var node_path := _dijkstra(start_idx, end_idx)
 
 	var pts := PackedVector3Array()

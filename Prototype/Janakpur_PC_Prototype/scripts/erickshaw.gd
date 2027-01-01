@@ -5,6 +5,7 @@ extends CharacterBody3D
 
 const VehicleMeshBuilder := preload("res://scripts/vehicle_mesh_builder.gd")
 const JMats := preload("res://scripts/janakpur_materials.gd")
+const VehicleAudioScript := preload("res://scripts/audio/vehicle_audio.gd")
 
 @export_group("E-Rickshaw Physics")
 @export var max_speed_kmh: float = 45.0
@@ -42,6 +43,7 @@ var _head_mat: StandardMaterial3D
 var _tail_mat: StandardMaterial3D
 var _rev_mat: StandardMaterial3D
 var _dn_mgr: Node3D = null
+var _veh_audio: Node3D = null
 
 var _scripted_active: bool = false
 var _scripted_throttle: float = 0.0
@@ -72,6 +74,10 @@ func _ready() -> void:
 		_paint_mat, _canopy_mat, JMats.mat_mithila_band,
 		_head_mat, _tail_mat, _rev_mat
 	)
+	_veh_audio = VehicleAudioScript.new()
+	_veh_audio.name = "VehicleAudio"
+	add_child(_veh_audio)
+	_veh_audio.setup("erick_motor", "horn_erick", false)
 
 func _physics_process(delta: float) -> void:
 	if not is_on_floor():
@@ -144,6 +150,8 @@ func _physics_process(delta: float) -> void:
 				break
 
 	_update_visuals(delta)
+	if _veh_audio:
+		_veh_audio.update_state(get_speed_kmh(), _braking_now, is_occupied, delta)
 
 func _update_visuals(delta: float) -> void:
 	wheel_f.rotation.y = _steer_angle
@@ -163,6 +171,9 @@ func _update_visuals(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if is_occupied and event.is_action_pressed("reset_vehicle"):
 		reset_vehicle_position()
+	elif is_occupied and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_H:
+		if _veh_audio:
+			_veh_audio.play_horn()
 
 func reset_vehicle_position() -> void:
 	_forward_speed = 0.0
@@ -196,6 +207,8 @@ func exit_vehicle() -> bool:
 	vehicle_camera.current = false
 	driver.global_position = exit_pos
 	driver.set_vehicle_occupied(false)
+	if _veh_audio:
+		_veh_audio.play_engine_shutdown()
 	return true
 
 func _find_safe_exit_position() -> Vector3:

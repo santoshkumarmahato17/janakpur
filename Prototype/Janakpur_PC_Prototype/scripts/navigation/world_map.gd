@@ -17,6 +17,8 @@ var zoom_level: float = 1.0
 var map_center_world: Vector2 = Vector2(40.0, 20.0)
 var _markers: Array = []
 var _refresh_timer: float = 0.0
+var _cached_player_pos: Vector3 = Vector3.INF
+var _cached_player_yaw: float = 999.0
 
 # Verified road rectangles: [center_x, center_z, width, depth, is_narrow]
 const ROADS := [
@@ -92,8 +94,14 @@ func _process(delta: float) -> void:
 	if _refresh_timer < 0.15:
 		return
 	_refresh_timer = 0.0
-	_update_labels()
-	map_canvas.queue_redraw()
+	if _nav_mgr:
+		var p: Vector3 = _nav_mgr.get_effective_player_position()
+		var y: float = _nav_mgr.get_effective_player_yaw()
+		if p.distance_squared_to(_cached_player_pos) > 0.25 or absf(y - _cached_player_yaw) > 0.03:
+			_cached_player_pos = p
+			_cached_player_yaw = y
+			_update_labels()
+			map_canvas.queue_redraw()
 
 func _update_labels() -> void:
 	zoom_label.text = "Zoom: %.0f%%" % (zoom_level * 100.0)

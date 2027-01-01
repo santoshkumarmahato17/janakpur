@@ -1,6 +1,7 @@
 extends CharacterBody3D
 
 const VehicleMeshBuilder := preload("res://scripts/vehicle_mesh_builder.gd")
+const VehicleAudioScript := preload("res://scripts/audio/vehicle_audio.gd")
 ## Modular 4-wheeled prototype vehicle using a deterministic CharacterBody3D
 ## arcade-simulation controller (chosen over Godot's VehicleBody3D after
 ## Phase 7 testing showed insufficient traction/responsiveness in GodotPhysics3D).
@@ -30,6 +31,7 @@ var _tail_mat: StandardMaterial3D
 var _rev_mat: StandardMaterial3D
 var _wanted_mgr: Node3D = null
 var _incident_cd: float = 0.0
+var _veh_audio: Node3D = null
 
 var vehicle_display_name: String = "Car"
 var is_occupied: bool = false
@@ -64,6 +66,10 @@ func _ready() -> void:
 		_tail_mat,
 		_rev_mat
 	)
+	_veh_audio = VehicleAudioScript.new()
+	_veh_audio.name = "VehicleAudio"
+	add_child(_veh_audio)
+	_veh_audio.setup("sedan_engine", "horn_car", false)
 
 func _physics_process(delta: float) -> void:
 	if not is_on_floor():
@@ -147,6 +153,8 @@ func _physics_process(delta: float) -> void:
 
 	_update_wheel_visuals(delta)
 	_set_taillight_bright(_braking_now, _forward_speed < -0.3)
+	if _veh_audio:
+		_veh_audio.update_state(get_speed_kmh(), _braking_now, is_occupied, delta)
 
 func _update_wheel_visuals(delta: float) -> void:
 	wheel_fl.rotation.y = _steer_angle
@@ -160,6 +168,9 @@ func _update_wheel_visuals(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if is_occupied and event.is_action_pressed("reset_vehicle"):
 		reset_vehicle_position()
+	elif is_occupied and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_H:
+		if _veh_audio:
+			_veh_audio.play_horn()
 
 func reset_vehicle_position() -> void:
 	_forward_speed = 0.0
@@ -198,6 +209,8 @@ func exit_vehicle() -> bool:
 	vehicle_camera.current = false
 	driver.global_position = exit_pos
 	driver.set_vehicle_occupied(false)
+	if _veh_audio:
+		_veh_audio.play_engine_shutdown()
 	return true
 
 func _find_safe_exit_position() -> Vector3:

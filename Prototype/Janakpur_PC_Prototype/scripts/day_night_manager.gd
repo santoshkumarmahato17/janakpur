@@ -18,6 +18,8 @@ var _env: Environment = null
 var _weather_mgr: Node3D = null
 var _night_hub_lights: Array[OmniLight3D] = []
 var _night_lights_on: bool = false
+var _light_update_timer: float = 0.0
+var _last_cloudiness: float = -1.0
 
 func _ready() -> void:
 	JMats.ensure_initialized()
@@ -53,7 +55,12 @@ func _process(delta: float) -> void:
 	if auto_advance and day_duration_seconds > 0.0:
 		var hours_per_sec := (24.0 / day_duration_seconds) * time_speed_multiplier
 		time_of_day_hours = fmod(time_of_day_hours + hours_per_sec * delta, 24.0)
-	_apply_lighting()
+	_light_update_timer += delta
+	var cur_cloud: float = _weather_mgr.cloudiness if _weather_mgr else 0.0
+	if _light_update_timer >= 0.25 or not is_equal_approx(cur_cloud, _last_cloudiness):
+		_light_update_timer = 0.0
+		_last_cloudiness = cur_cloud
+		_apply_lighting()
 
 func set_time_hours(hours: float) -> void:
 	time_of_day_hours = fmod(maxf(0.0, hours), 24.0)
@@ -123,12 +130,13 @@ func _apply_lighting() -> void:
 
 	# Automatic nighttime city lighting (18:15 to 06:00)
 	var is_night_window := (h >= 18.25 or h < 6.0)
-	_night_lights_on = is_night_window
-	if JMats.mat_lamp_bulb:
-		JMats.mat_lamp_bulb.emission_enabled = is_night_window
-	var hub_target := 1.35 if is_night_window else 0.0
-	for l: OmniLight3D in _night_hub_lights:
-		l.light_energy = hub_target
+	if is_night_window != _night_lights_on:
+		_night_lights_on = is_night_window
+		if JMats.mat_lamp_bulb:
+			JMats.mat_lamp_bulb.emission_enabled = is_night_window
+		var hub_target := 1.35 if is_night_window else 0.0
+		for l: OmniLight3D in _night_hub_lights:
+			l.light_energy = hub_target
 
 func _sample_keyframes(h: float) -> Dictionary:
 	# Ordered 24h keyframes for smooth interpolation
