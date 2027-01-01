@@ -4,6 +4,7 @@ extends RefCounted
 
 static var _ready_done: bool = false
 
+static var mat_terrain: StandardMaterial3D
 static var mat_asphalt: StandardMaterial3D
 static var mat_narrow_road: StandardMaterial3D
 static var mat_sidewalk: StandardMaterial3D
@@ -44,9 +45,13 @@ static func ensure_initialized() -> void:
 		return
 	_ready_done = true
 
-	var asphalt_tex := _make_noise_tex(64, Color(0.17, 0.17, 0.19), 0.03)
+	var terrain_tex := _make_noise_tex(64, Color(0.45, 0.44, 0.36), 0.045)
+	mat_terrain = _make_tex_mat(terrain_tex, 0.96, Vector3(0.06, 0.06, 0.06))
+
+	var asphalt_tex := _make_noise_tex(64, Color(0.16, 0.16, 0.18), 0.035)
 	mat_asphalt = _make_tex_mat(asphalt_tex, 0.92, Vector3(0.08, 0.08, 0.08))
-	mat_narrow_road = _make_mat(Color(0.24, 0.23, 0.22), 0.94)
+	var narrow_tex := _make_noise_tex(64, Color(0.24, 0.23, 0.21), 0.03)
+	mat_narrow_road = _make_tex_mat(narrow_tex, 0.94, Vector3(0.10, 0.10, 0.10))
 
 	var stone_tex := _make_grid_tex(64, Color(0.66, 0.62, 0.56), Color(0.54, 0.50, 0.45))
 	mat_sidewalk = _make_tex_mat(stone_tex, 0.88, Vector3(0.25, 0.25, 0.25))
@@ -58,31 +63,34 @@ static func ensure_initialized() -> void:
 	mat_drain = _make_mat(Color(0.15, 0.16, 0.17), 0.75)
 
 	mat_water = StandardMaterial3D.new()
-	mat_water.albedo_color = Color(0.10, 0.38, 0.52)
-	mat_water.roughness = 0.14
-	mat_water.metallic = 0.22
+	mat_water.albedo_color = Color(0.09, 0.36, 0.52)
+	mat_water.roughness = 0.09
+	mat_water.metallic = 0.32
 
-	mat_railing = _make_mat(Color(0.24, 0.26, 0.28), 0.55)
-	mat_janaki_white = _make_mat(Color(0.95, 0.93, 0.89), 0.65)
-	mat_janaki_cream = _make_mat(Color(0.89, 0.84, 0.74), 0.72)
+	mat_railing = _make_mat(Color(0.24, 0.26, 0.28), 0.50)
+	mat_janaki_white = _make_tex_mat(_make_noise_tex(64, Color(0.95, 0.93, 0.89), 0.015), 0.62, Vector3(0.15, 0.15, 0.15))
+	mat_janaki_cream = _make_tex_mat(_make_noise_tex(64, Color(0.89, 0.84, 0.74), 0.02), 0.68, Vector3(0.15, 0.15, 0.15))
 	mat_gold = StandardMaterial3D.new()
-	mat_gold.albedo_color = Color(0.88, 0.68, 0.22)
-	mat_gold.metallic = 0.65
-	mat_gold.roughness = 0.32
+	mat_gold.albedo_color = Color(0.90, 0.70, 0.22)
+	mat_gold.metallic = 0.78
+	mat_gold.roughness = 0.24
 
 	var mithila_tex := _make_mithila_tex(64)
 	mat_mithila_band = _make_tex_mat(mithila_tex, 0.78, Vector3(0.5, 0.5, 0.5))
 
-	mat_brick_red = _make_mat(Color(0.64, 0.26, 0.20), 0.85)
-	mat_pagoda_roof = _make_mat(Color(0.28, 0.19, 0.14), 0.75)
+	mat_brick_red = _make_tex_mat(_make_noise_tex(64, Color(0.64, 0.26, 0.20), 0.03), 0.84, Vector3(0.2, 0.2, 0.2))
+	mat_pagoda_roof = _make_mat(Color(0.28, 0.19, 0.14), 0.72)
 	mat_wood = _make_mat(Color(0.36, 0.23, 0.14), 0.82)
 	mat_marigold = _make_mat(Color(0.96, 0.62, 0.08), 0.75)
 	mat_crimson = _make_mat(Color(0.78, 0.12, 0.16), 0.75)
 
 	mat_glass = StandardMaterial3D.new()
 	mat_glass.albedo_color = Color(0.10, 0.18, 0.24)
-	mat_glass.roughness = 0.12
-	mat_glass.metallic = 0.45
+	mat_glass.roughness = 0.08
+	mat_glass.metallic = 0.55
+	mat_glass.emission = Color(0.95, 0.72, 0.38)
+	mat_glass.emission_energy_multiplier = 0.45
+	mat_glass.emission_enabled = false
 
 	mat_shutter = _make_mat(Color(0.34, 0.37, 0.40), 0.65)
 	mat_roof_concrete = _make_mat(Color(0.54, 0.52, 0.49), 0.92)
@@ -112,7 +120,7 @@ static func ensure_initialized() -> void:
 		Color(0.68, 0.14, 0.14), Color(0.12, 0.32, 0.62), Color(0.22, 0.36, 0.50)
 	]
 	for i in range(6):
-		shop_wall_mats.append(_make_mat(s_walls[i], 0.86))
+		shop_wall_mats.append(_make_tex_mat(_make_noise_tex(64, s_walls[i], 0.02), 0.86, Vector3(0.15, 0.15, 0.15)))
 		shop_awning_mats.append(_make_mat(s_awnings[i], 0.82))
 		shop_sign_mats.append(_make_mat(s_signs[i], 0.55))
 
@@ -123,7 +131,7 @@ static func ensure_initialized() -> void:
 		Color(0.88, 0.85, 0.78),
 		Color(0.76, 0.80, 0.72)
 	]:
-		res_wall_mats.append(_make_mat(c, 0.88))
+		res_wall_mats.append(_make_tex_mat(_make_noise_tex(64, c, 0.02), 0.88, Vector3(0.15, 0.15, 0.15)))
 
 static func _make_mat(col: Color, rough: float) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()

@@ -8,6 +8,9 @@ const JLandmarks := preload("res://scripts/janakpur_landmark_builder.gd")
 
 func _ready() -> void:
 	JMats.ensure_initialized()
+	var ground_mesh := get_node_or_null("Terrain/Ground800m/MeshInstance3D") as MeshInstance3D
+	if ground_mesh:
+		ground_mesh.material_override = JMats.mat_terrain
 	_build_roads_and_sidewalks()
 	JLandmarks.build_all_landmarks(get_node("Landmarks"))
 	_build_market_buildings()

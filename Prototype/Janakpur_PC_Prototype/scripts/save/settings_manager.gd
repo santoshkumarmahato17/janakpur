@@ -106,6 +106,12 @@ func apply_to_world(world: Node) -> void:
 	if sun:
 		sun.shadow_enabled = shadows_enabled
 		sun.directional_shadow_max_distance = 45.0 if quality_preset == 0 else (85.0 if quality_preset == 1 else 130.0)
+	var w_env := world.get_node_or_null("Environment/WorldEnvironment") as WorldEnvironment
+	if w_env and w_env.environment:
+		w_env.environment.fog_enabled = (quality_preset >= 1)
+	var dn_mgr := world.get_node_or_null("DayNightManager")
+	if dn_mgr and dn_mgr._cloud_mesh:
+		dn_mgr._cloud_mesh.visible = (quality_preset >= 1)
 	var player := world.get_node_or_null("Player")
 	if player and player.has_node("CameraPivot"):
 		var cam_rig := player.get_node("CameraPivot")

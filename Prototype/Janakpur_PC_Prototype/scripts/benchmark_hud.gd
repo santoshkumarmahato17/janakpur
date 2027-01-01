@@ -53,6 +53,8 @@ var _auto_p18_soak: bool = false
 var _auto_p19_test: bool = false
 var _auto_p19_cross: bool = false
 var _auto_p20_test: bool = false
+var _auto_p21_test: bool = false
+var _auto_p21_vis: bool = false
 var _p19_elapsed: float = 0.0
 var _p18_elapsed: float = 0.0
 var _p18_stage: int = 0
@@ -247,6 +249,18 @@ func _ready() -> void:
 	elif "--auto-phase20-test" in OS.get_cmdline_user_args():
 		_auto_p20_test = true
 		print("PHASE20_TEST_START")
+	elif "--auto-phase21-test" in OS.get_cmdline_user_args():
+		_auto_p21_test = true
+		print("PHASE21_TEST_START")
+	elif "--auto-phase21-visuals" in OS.get_cmdline_user_args():
+		_auto_p21_vis = true
+		DirAccess.make_dir_recursive_absolute("D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Phase21/")
+		_vis_cam = Camera3D.new()
+		_vis_cam.far = 500.0
+		add_child(_vis_cam)
+		if _dn_mgr:
+			_dn_mgr.auto_advance = false
+		print("PHASE21_VISUALS_START")
 
 	call_deferred("_apply_startup_settings_and_save")
 
@@ -356,6 +370,10 @@ func _process(delta: float) -> void:
 		_run_phase19_cross_load(delta)
 	elif _auto_p20_test:
 		_run_phase20_tests(delta, fps, frame_ms, mem_mb)
+	elif _auto_p21_test:
+		_run_phase21_tests(delta, fps, frame_ms, mem_mb)
+	elif _auto_p21_vis:
+		_run_phase21_visual_captures()
 
 func _run_phase9_tests(delta: float, fps: int, frame_ms: float, mem_mb: float) -> void:
 	_elapsed += delta
@@ -1563,3 +1581,93 @@ func _run_phase20_tests(delta: float, fps: int, frame_ms: float, mem_mb: float) 
 	print("P20_STATIC_MEM_MB: %.1f" % mem_mb)
 	print("PHASE20_TEST_END")
 	get_tree().quit(0)
+
+func _run_phase21_tests(delta: float, fps: int, frame_ms: float, mem_mb: float) -> void:
+	_p19_elapsed += delta
+	if _p19_elapsed >= 0.3 and fps > 0:
+		_fps_samples.append(float(fps))
+	if _p19_elapsed < 1.2:
+		return
+
+	var lm_root := _world.get_node_or_null("Landmarks")
+	var lm_ok := true
+	for n: String in ["JanakiMandir", "VivahMandap", "RamMandir", "DhanushSagar", "GangaSagar", "JanakChowk"]:
+		if lm_root == null or lm_root.get_node_or_null(n) == null:
+			lm_ok = false
+	var sky_ok: bool = (_dn_mgr != null and _dn_mgr._cloud_mesh != null and _dn_mgr._env != null and _dn_mgr._env.fog_enabled)
+	_dn_mgr.set_time_hours(22.0)
+	var night_glow_ok: bool = (_dn_mgr.are_streetlights_on() and _dn_mgr._night_lights_on)
+	_dn_mgr.set_time_hours(10.5)
+
+	SettingsManager.apply_quality_preset(0)
+	SettingsManager.apply_to_world(_world)
+	var low_ok: bool = (not _dn_mgr._cloud_mesh.visible and not _dn_mgr._env.fog_enabled)
+	SettingsManager.apply_quality_preset(2)
+	SettingsManager.apply_to_world(_world)
+	var high_ok: bool = (_dn_mgr._cloud_mesh.visible and _dn_mgr._env.fog_enabled)
+	SettingsManager.apply_quality_preset(1)
+	SettingsManager.apply_to_world(_world)
+
+	var total: float = 0.0
+	for s in _fps_samples:
+		total += s
+	var avg_fps: float = total / float(maxi(1, _fps_samples.size()))
+	print("P21_LANDMARKS_OK: %s" % str(lm_ok))
+	print("P21_SKY_CLOUDS_FOG_OK: %s" % str(sky_ok))
+	print("P21_NIGHT_GLOW_OK: %s" % str(night_glow_ok))
+	print("P21_PRESETS_LOW_HIGH_OK: %s" % str(low_ok and high_ok))
+	print("P21_AVG_FPS: %.1f" % avg_fps)
+	print("P21_MAX_DRAWS: %d" % _max_draw_calls)
+	print("P21_LAST_FRAME_MS: %.2f" % frame_ms)
+	print("P21_STATIC_MEM_MB: %.1f" % mem_mb)
+	print("PHASE21_TEST_END")
+	get_tree().quit(0)
+
+func _run_phase21_visual_captures() -> void:
+	_vis_wait += 1
+	if _vis_wait < 6:
+		return
+	_vis_wait = 0
+
+	# 10 required shots:
+	# [filename, hour, weather_idx, pos, look_at, use_player_cam]
+	var shots := [
+		["01_janaki_mandir_day.png", 10.5, 0, Vector3(-179, 12, -26), Vector3(-179, 8, -100), false],
+		["02_janaki_mandir_sunset.png", 17.75, 0, Vector3(-179, 12, -26), Vector3(-179, 8, -100), false],
+		["03_janaki_mandir_night.png", 22.0, 0, Vector3(-179, 12, -26), Vector3(-179, 8, -100), false],
+		["04_janak_chowk_day.png", 12.0, 0, Vector3(24, 9, 24), Vector3(0, 3, 0), false],
+		["05_dhanush_sagar_ghats.png", 11.0, 0, Vector3(28, 12, 118), Vector3(80, 1, 155), false],
+		["06_market_streets.png", 13.0, 0, Vector3(-62, 6, 4), Vector3(-25, 3, 18), false],
+		["07_residential_streets.png", 14.0, 0, Vector3(-140, 6.5, 48), Vector3(-125, 3, 65), false],
+		["08_rainy_street.png", 15.0, 3, Vector3(-40, 4.5, 2), Vector3(10, 2, 0), false],
+		["09_sedan_and_moto.png", 11.0, 0, Vector3(12, 2.2, 7.5), Vector3(18, 0.8, 3), false],
+		["10_third_person_player.png", 11.0, 0, Vector3.ZERO, Vector3.ZERO, true],
+	]
+
+	if _vis_step < shots.size():
+		if _vis_step == 0:
+			visible = false
+		var s: Array = shots[_vis_step]
+		if _dn_mgr:
+			_dn_mgr.set_time_hours(float(s[1]))
+			_dn_mgr._apply_lighting()
+		if _w_mgr:
+			_w_mgr.set_weather(int(s[2]), true)
+		if bool(s[5]) and _player and _player.player_camera:
+			_player.player_camera.current = true
+		else:
+			_vis_cam.current = true
+			_vis_cam.look_at_from_position(s[3] as Vector3, s[4] as Vector3, Vector3.UP)
+		if _vis_step > 0:
+			var prev: Array = shots[_vis_step - 1]
+			var prev_path := "D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Phase21/" + String(prev[0])
+			get_viewport().get_texture().get_image().save_png(prev_path)
+			print("SAVED_P21_SHOT: " + String(prev[0]))
+		_vis_step += 1
+	else:
+		var last: Array = shots[shots.size() - 1]
+		var last_path := "D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Phase21/" + String(last[0])
+		get_viewport().get_texture().get_image().save_png(last_path)
+		print("SAVED_P21_SHOT: " + String(last[0]))
+		print("PHASE21_VISUALS_END")
+		get_tree().quit(0)
