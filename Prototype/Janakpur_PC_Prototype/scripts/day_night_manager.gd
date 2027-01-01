@@ -22,6 +22,14 @@ var _light_update_timer: float = 0.0
 var _last_cloudiness: float = -1.0
 var _cloud_mesh: MeshInstance3D = null
 var _cloud_mat: StandardMaterial3D = null
+var _cloud_mesh_upper: MeshInstance3D = null
+var _cloud_mat_upper: StandardMaterial3D = null
+var _cloud_mesh_cirrus: MeshInstance3D = null
+var _cloud_mat_cirrus: StandardMaterial3D = null
+var _moon_mesh: MeshInstance3D = null
+var _moon_mat: StandardMaterial3D = null
+var _stars_mm: MultiMeshInstance3D = null
+var _stars_mat: StandardMaterial3D = null
 
 func _ready() -> void:
 	JMats.ensure_initialized()
@@ -32,26 +40,32 @@ func _ready() -> void:
 		_env = _world_env.environment
 		if _env.sky and _env.sky.sky_material is ProceduralSkyMaterial:
 			_sky_mat = _env.sky.sky_material as ProceduralSkyMaterial
-			_sky_mat.sky_curve = 0.22
-			_sky_mat.ground_curve = 0.08
-			_sky_mat.sun_angle_max = 12.0
-			_sky_mat.sun_curve = 0.08
+			_sky_mat.sky_curve = 0.28
+			_sky_mat.ground_curve = 0.10
+			_sky_mat.sun_angle_max = 18.0
+			_sky_mat.sun_curve = 0.14
 		_env.fog_enabled = true
 		_env.fog_density = 0.0012
-		_env.fog_sky_affect = 0.12
+		_env.fog_sky_affect = 0.14
+		_env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+		_env.ambient_light_sky_contribution = 0.65
 	_create_cloud_layer()
+	_create_moon_and_stars()
 	_create_night_hub_lights()
 	_apply_lighting()
 
 func _create_cloud_layer() -> void:
-	var sz := 96
+	var sz := 128
 	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
 	for y in sz:
 		for x in sz:
 			var u := float(x) / float(sz) * TAU
 			var v := float(y) / float(sz) * TAU
-			var n := (sin(u * 2.0 + cos(v)) + cos(v * 2.0 - sin(u)) + sin((u + v) * 3.0) * 0.5) * 0.25 + 0.5
-			var alpha := clampf((n - 0.42) * 1.65, 0.0, 0.72)
+			var f1 := sin(u * 2.0 + cos(v)) + cos(v * 2.0 - sin(u))
+			var f2 := sin((u + v) * 3.0) * 0.5 + cos((u - v * 2.0) * 5.0) * 0.25
+			var f3 := sin(u * 7.0 + v * 4.0) * 0.12
+			var n := (f1 + f2 + f3) * 0.22 + 0.5
+			var alpha := clampf((n - 0.44) * 1.85, 0.0, 0.78)
 			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, alpha))
 	var c_tex := ImageTexture.create_from_image(img)
 
@@ -61,18 +75,90 @@ func _create_cloud_layer() -> void:
 	_cloud_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_cloud_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_cloud_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_cloud_mat.uv1_scale = Vector3(8.0, 8.0, 1.0)
+	_cloud_mat.uv1_scale = Vector3(7.0, 7.0, 1.0)
 
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(2400.0, 2400.0)
+	plane.size = Vector2(1400.0, 1400.0)
 	_cloud_mesh = MeshInstance3D.new()
 	_cloud_mesh.name = "CloudLayer"
 	_cloud_mesh.mesh = plane
 	_cloud_mesh.material_override = _cloud_mat
 	_cloud_mesh.position = Vector3(40.0, 135.0, 0.0)
 	_cloud_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_cloud_mesh.visibility_range_end = 1300.0
+	_cloud_mesh.visibility_range_end = 900.0
 	add_child(_cloud_mesh)
+
+	# Second higher-altitude parallax cloud layer for sky depth (only 2 triangles)
+	_cloud_mat_upper = _cloud_mat.duplicate() as StandardMaterial3D
+	_cloud_mat_upper.uv1_scale = Vector3(4.5, 4.5, 1.0)
+	_cloud_mat_upper.uv1_offset = Vector3(0.35, 0.22, 0.0)
+	_cloud_mesh_upper = MeshInstance3D.new()
+	_cloud_mesh_upper.name = "CloudLayer_Upper"
+	_cloud_mesh_upper.mesh = plane
+	_cloud_mesh_upper.material_override = _cloud_mat_upper
+	_cloud_mesh_upper.position = Vector3(40.0, 185.0, 0.0)
+	_cloud_mesh_upper.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_cloud_mesh_upper.visibility_range_end = 950.0
+	add_child(_cloud_mesh_upper)
+
+	# Third high-altitude cirrus layer (visible on High preset)
+	_cloud_mat_cirrus = _cloud_mat.duplicate() as StandardMaterial3D
+	_cloud_mat_cirrus.uv1_scale = Vector3(2.8, 2.8, 1.0)
+	_cloud_mat_cirrus.uv1_offset = Vector3(0.68, 0.51, 0.0)
+	_cloud_mesh_cirrus = MeshInstance3D.new()
+	_cloud_mesh_cirrus.name = "CloudLayer_Cirrus"
+	_cloud_mesh_cirrus.mesh = plane
+	_cloud_mesh_cirrus.material_override = _cloud_mat_cirrus
+	_cloud_mesh_cirrus.position = Vector3(40.0, 240.0, 0.0)
+	_cloud_mesh_cirrus.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_cloud_mesh_cirrus.visibility_range_end = 1000.0
+	add_child(_cloud_mesh_cirrus)
+
+func _create_moon_and_stars() -> void:
+	_moon_mat = StandardMaterial3D.new()
+	_moon_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_moon_mat.albedo_color = Color(0.96, 0.95, 0.88, 0.0)
+	_moon_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+
+	var ms := SphereMesh.new()
+	ms.radius = 14.0
+	ms.height = 28.0
+	_moon_mesh = MeshInstance3D.new()
+	_moon_mesh.name = "NightMoon"
+	_moon_mesh.mesh = ms
+	_moon_mesh.material_override = _moon_mat
+	_moon_mesh.position = Vector3(-180.0, 290.0, -320.0)
+	_moon_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_moon_mesh)
+
+	_stars_mat = StandardMaterial3D.new()
+	_stars_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_stars_mat.albedo_color = Color(0.95, 0.97, 1.0, 0.0)
+	_stars_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_stars_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.instance_count = 90
+	var qm := BoxMesh.new()
+	qm.size = Vector3(1.6, 1.6, 1.6)
+	mm.mesh = qm
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 202701
+	for i in 90:
+		var theta := rng.randf_range(0.0, TAU)
+		var phi := rng.randf_range(0.28, 1.35)
+		var r := 620.0
+		var pos := Vector3(cos(theta) * cos(phi) * r, sin(phi) * r, sin(theta) * cos(phi) * r)
+		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, pos))
+
+	_stars_mm = MultiMeshInstance3D.new()
+	_stars_mm.name = "NightStars"
+	_stars_mm.multimesh = mm
+	_stars_mm.material_override = _stars_mat
+	_stars_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_stars_mm.visible = false
+	add_child(_stars_mm)
 
 func _create_night_hub_lights() -> void:
 	# 3 lightweight, shadowless OmniLight3Ds for key Janakpur hubs at night
@@ -89,6 +175,7 @@ func _create_night_hub_lights() -> void:
 		l.light_energy = 0.0
 		l.omni_range = 42.0
 		l.shadow_enabled = false
+		l.visible = false
 		add_child(l)
 		_night_hub_lights.append(l)
 
@@ -169,13 +256,37 @@ func _apply_lighting() -> void:
 		_env.ambient_light_color = amb_col
 		_env.ambient_light_energy = amb_eng
 		_env.fog_light_color = sky_hor
-		_env.fog_density = lerpf(0.0011, 0.0028, cloudiness)
+		_env.fog_density = lerpf(0.0007, 0.0018, cloudiness)
 
-	if _cloud_mat:
+	if _cloud_mat and _cloud_mesh and _cloud_mesh.visible:
 		_cloud_mat.uv1_offset.x = fmod(_cloud_mat.uv1_offset.x + 0.0012, 1.0)
-		var c_alpha := lerpf(0.36, 0.82, cloudiness)
+		var c_alpha := lerpf(0.36, 0.84, cloudiness)
 		var c_tint := sky_hor.lerp(Color.WHITE, 0.55)
 		_cloud_mat.albedo_color = Color(c_tint.r, c_tint.g, c_tint.b, c_alpha)
+	if _cloud_mat_upper and _cloud_mesh_upper and _cloud_mesh_upper.visible:
+		_cloud_mat_upper.uv1_offset.x = fmod(_cloud_mat_upper.uv1_offset.x + 0.0005, 1.0)
+		var u_alpha := lerpf(0.24, 0.68, cloudiness)
+		var u_tint := sky_top.lerp(Color.WHITE, 0.65)
+		_cloud_mat_upper.albedo_color = Color(u_tint.r, u_tint.g, u_tint.b, u_alpha)
+	if _cloud_mat_cirrus and _cloud_mesh_cirrus and _cloud_mesh_cirrus.visible:
+		_cloud_mat_cirrus.uv1_offset.x = fmod(_cloud_mat_cirrus.uv1_offset.x + 0.00025, 1.0)
+		var ci_alpha := lerpf(0.16, 0.48, cloudiness)
+		var ci_tint := sky_top.lerp(Color.WHITE, 0.72)
+		_cloud_mat_cirrus.albedo_color = Color(ci_tint.r, ci_tint.g, ci_tint.b, ci_alpha)
+
+	# Moon & stars visibility at night (fades in smoothly after 18:00, out by 06:15)
+	var night_vis := 0.0
+	if h >= 18.0:
+		night_vis = clampf((h - 18.0) / 1.2, 0.0, 1.0)
+	elif h <= 6.2:
+		night_vis = clampf((6.2 - h) / 1.2, 0.0, 1.0)
+	var clear_night := night_vis * (1.0 - cloudiness * 0.85)
+	if _moon_mesh and _moon_mat:
+		_moon_mesh.visible = clear_night > 0.02
+		_moon_mat.albedo_color = Color(0.96, 0.95, 0.88, clear_night * 0.92)
+	if _stars_mm and _stars_mat:
+		_stars_mm.visible = clear_night > 0.05
+		_stars_mat.albedo_color = Color(0.95, 0.97, 1.0, clear_night * 0.78)
 
 	# Automatic nighttime city lighting (18:15 to 06:00)
 	var is_night_window := (h >= 18.25 or h < 6.0)
@@ -188,15 +299,16 @@ func _apply_lighting() -> void:
 		var hub_target := 1.55 if is_night_window else 0.0
 		for l: OmniLight3D in _night_hub_lights:
 			l.light_energy = hub_target
+			l.visible = is_night_window
 
 func _sample_keyframes(h: float) -> Dictionary:
 	# Ordered 24h keyframes for smooth interpolation
 	var frames := [
-		[0.0,  -55.0, Color(0.45, 0.55, 0.85), 0.25, Color(0.04, 0.06, 0.13), Color(0.09, 0.12, 0.22), Color(0.18, 0.22, 0.34), 0.24],
-		[5.5,  -12.0, Color(0.95, 0.52, 0.32), 0.35, Color(0.14, 0.18, 0.34), Color(0.65, 0.42, 0.36), Color(0.38, 0.32, 0.36), 0.32],
-		[6.5,  -18.0, Color(1.00, 0.68, 0.42), 0.78, Color(0.28, 0.45, 0.72), Color(0.92, 0.65, 0.46), Color(0.66, 0.56, 0.50), 0.42],
-		[9.0,  -42.0, Color(1.00, 0.94, 0.85), 1.05, Color(0.32, 0.58, 0.88), Color(0.76, 0.85, 0.93), Color(0.74, 0.74, 0.71), 0.48],
-		[12.5, -68.0, Color(1.00, 0.98, 0.94), 1.18, Color(0.26, 0.56, 0.92), Color(0.78, 0.88, 0.96), Color(0.78, 0.78, 0.76), 0.52],
+		[0.0,  -55.0, Color(0.45, 0.55, 0.85), 0.25, Color(0.04, 0.06, 0.13), Color(0.09, 0.12, 0.22), Color(0.20, 0.24, 0.36), 0.28],
+		[5.5,  -12.0, Color(0.95, 0.52, 0.32), 0.35, Color(0.14, 0.18, 0.34), Color(0.65, 0.42, 0.36), Color(0.38, 0.32, 0.36), 0.34],
+		[6.5,  -18.0, Color(1.00, 0.68, 0.42), 0.76, Color(0.28, 0.45, 0.72), Color(0.92, 0.65, 0.46), Color(0.66, 0.56, 0.50), 0.42],
+		[9.0,  -42.0, Color(1.00, 0.94, 0.85), 0.96, Color(0.32, 0.58, 0.88), Color(0.76, 0.85, 0.93), Color(0.74, 0.74, 0.71), 0.48],
+		[12.5, -68.0, Color(1.00, 0.98, 0.94), 1.02, Color(0.26, 0.56, 0.92), Color(0.78, 0.88, 0.96), Color(0.76, 0.76, 0.74), 0.50],
 		[16.0, -40.0, Color(1.00, 0.90, 0.76), 0.98, Color(0.34, 0.56, 0.84), Color(0.82, 0.80, 0.76), Color(0.72, 0.68, 0.64), 0.46],
 		[17.75,-15.0, Color(1.00, 0.54, 0.28), 0.72, Color(0.26, 0.30, 0.54), Color(0.94, 0.52, 0.34), Color(0.64, 0.46, 0.42), 0.38],
 		[19.25,-28.0, Color(0.45, 0.48, 0.75), 0.30, Color(0.08, 0.11, 0.24), Color(0.22, 0.22, 0.36), Color(0.26, 0.28, 0.40), 0.28],

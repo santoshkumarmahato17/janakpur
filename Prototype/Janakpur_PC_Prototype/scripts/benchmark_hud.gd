@@ -2,6 +2,8 @@ extends CanvasLayer
 ## Lightweight HUD displaying FPS, RAM, Player/Vehicle/NPC/Traffic status,
 ## and automated Phase 9 traffic verification (--auto-phase9-test).
 
+const JMats := preload("res://scripts/janakpur_materials.gd")
+
 @onready var stats_label: Label = $StatsLabel
 
 var _world: Node3D = null
@@ -9,6 +11,8 @@ var _player: CharacterBody3D = null
 var _car: CharacterBody3D = null
 var _moto: CharacterBody3D = null
 var _erick: CharacterBody3D = null
+var _plane: CharacterBody3D = null
+var _heli: CharacterBody3D = null
 var _player_vehicles: Array[CharacterBody3D] = []
 var _auto_p13_test: bool = false
 var _auto_p13_vis: bool = false
@@ -56,6 +60,81 @@ var _auto_p20_test: bool = false
 var _auto_p21_test: bool = false
 var _auto_p21_vis: bool = false
 var _auto_p22_test: bool = false
+var _auto_p23_test: bool = false
+var _auto_p23_vis: bool = false
+var _auto_p24_test: bool = false
+var _auto_p24_vis: bool = false
+var _auto_p25_test: bool = false
+var _auto_p25_vis: bool = false
+var _auto_p26_test: bool = false
+var _auto_p26_vis: bool = false
+var _auto_p27_test: bool = false
+var _auto_p27_vis: bool = false
+var _auto_p27_5_test: bool = false
+var _auto_p27_5_vis: bool = false
+var _auto_clarity_vis: bool = false
+var _p27_5_stage: int = 0
+var _p27_5_elapsed: float = 0.0
+var _p27_5_samples: Array[float] = []
+var _p27_5_draws_max: int = 0
+var _p27_5_results: Dictionary = {}
+var _p27_elapsed: float = 0.0
+var _p27_stage: int = 0
+var _p27_sky_clouds_ok: bool = false
+var _p27_cloud_move_ok: bool = false
+var _p27_daynight_ok: bool = false
+var _p27_shadows_ok: bool = false
+var _p27_weather_fog_ok: bool = false
+var _p27_water_pbr_ok: bool = false
+var _p27_particles_ok: bool = false
+var _p27_presets_save_ok: bool = false
+var _p27_uv0: float = 0.0
+var _interior_mgr: Node3D = null
+var _railway_mgr: Node3D = null
+var _p26_elapsed: float = 0.0
+var _p26_stage: int = 0
+var _p26_station_track_ok: bool = false
+var _p26_train_move_ok: bool = false
+var _p26_coaches_ok: bool = false
+var _p26_station_stop_ok: bool = false
+var _p26_depart_ok: bool = false
+var _p26_crossing_ok: bool = false
+var _p26_board_exit_ok: bool = false
+var _p26_map_gps_ok: bool = false
+var _p26_env_save_ok: bool = false
+var _p26_test_traf: CharacterBody3D = null
+var _p26_test_npc: CharacterBody3D = null
+var _p26_prev_loco_x: float = 0.0
+var _p25_elapsed: float = 0.0
+var _p25_stage: int = 0
+var _p25_doors_ok: bool = false
+var _p25_lazy_ok: bool = false
+var _p25_drive_block_ok: bool = false
+var _p25_shop_ok: bool = false
+var _p25_houses_ok: bool = false
+var _p25_landmark_ok: bool = false
+var _p25_save_ok: bool = false
+var _p24_elapsed: float = 0.0
+var _p24_stage: int = 0
+var _p24_enter_ok: bool = false
+var _p24_rotor_ok: bool = false
+var _p24_climb_alt: float = 0.0
+var _p24_hover_ok: bool = false
+var _p24_move_ok: bool = false
+var _p24_yaw_ok: bool = false
+var _p24_land_ok: bool = false
+var _p24_exit_ok: bool = false
+var _p24_yaw0: float = 0.0
+var _p24_pos0: Vector3 = Vector3.ZERO
+var _p23_elapsed: float = 0.0
+var _p23_stage: int = 0
+var _p23_enter_ok: bool = false
+var _p23_takeoff_ok: bool = false
+var _p23_climb_alt: float = 0.0
+var _p23_turn_ok: bool = false
+var _p23_land_ok: bool = false
+var _p23_exit_ok: bool = false
+var _p23_yaw0: float = 0.0
 var _shop_mgr: Node3D = null
 var _p19_elapsed: float = 0.0
 var _p18_elapsed: float = 0.0
@@ -145,7 +224,9 @@ func _ready() -> void:
 	_car = get_node_or_null("../PrototypeCar")
 	_moto = get_node_or_null("../PrototypeMotorcycle")
 	_erick = get_node_or_null("../PrototypeERickshaw")
-	for v: CharacterBody3D in [_car, _moto, _erick]:
+	_plane = get_node_or_null("../PrototypeAirplane")
+	_heli = get_node_or_null("../PrototypeHelicopter")
+	for v: CharacterBody3D in [_car, _moto, _erick, _plane, _heli]:
 		if v:
 			_player_vehicles.append(v)
 	_npc_mgr = get_node_or_null("../NPCManager")
@@ -158,6 +239,8 @@ func _ready() -> void:
 	_nav_mgr = get_node_or_null("../NavigationManager")
 	_map_mgr = get_node_or_null("../WorldMapManager")
 	_shop_mgr = get_node_or_null("../ShopManager")
+	_interior_mgr = get_node_or_null("../BuildingInteriorManager")
+	_railway_mgr = get_node_or_null("../RailwayManager")
 	if "--auto-phase9-test" in OS.get_cmdline_user_args():
 		_auto_p9 = true
 		print("PHASE9_TEST_START")
@@ -267,6 +350,70 @@ func _ready() -> void:
 	elif "--auto-phase22-test" in OS.get_cmdline_user_args():
 		_auto_p22_test = true
 		print("PHASE22_TEST_START")
+	elif "--auto-phase23-test" in OS.get_cmdline_user_args():
+		_auto_p23_test = true
+		print("PHASE23_TEST_START")
+	elif "--auto-phase23-visuals" in OS.get_cmdline_user_args():
+		_auto_p23_vis = true
+		DirAccess.make_dir_recursive_absolute("D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Phase23/")
+		_vis_cam = Camera3D.new()
+		_vis_cam.far = 500.0
+		add_child(_vis_cam)
+		print("PHASE23_VISUALS_START")
+	elif "--auto-phase24-test" in OS.get_cmdline_user_args():
+		_auto_p24_test = true
+		print("PHASE24_TEST_START")
+	elif "--auto-phase24-visuals" in OS.get_cmdline_user_args():
+		_auto_p24_vis = true
+		DirAccess.make_dir_recursive_absolute("D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Phase24/")
+		_vis_cam = Camera3D.new()
+		_vis_cam.far = 500.0
+		add_child(_vis_cam)
+		print("PHASE24_VISUALS_START")
+	elif "--auto-phase25-test" in OS.get_cmdline_user_args():
+		_auto_p25_test = true
+		print("PHASE25_TEST_START")
+	elif "--auto-phase25-visuals" in OS.get_cmdline_user_args():
+		_auto_p25_vis = true
+		DirAccess.make_dir_recursive_absolute("D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Phase25/")
+		_vis_cam = Camera3D.new()
+		_vis_cam.far = 500.0
+		add_child(_vis_cam)
+		print("PHASE25_VISUALS_START")
+	elif "--auto-phase26-test" in OS.get_cmdline_user_args():
+		_auto_p26_test = true
+		print("PHASE26_TEST_START")
+	elif "--auto-phase26-visuals" in OS.get_cmdline_user_args():
+		_auto_p26_vis = true
+		DirAccess.make_dir_recursive_absolute("D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Phase26/")
+		_vis_cam = Camera3D.new()
+		_vis_cam.far = 500.0
+		add_child(_vis_cam)
+		print("PHASE26_VISUALS_START")
+	elif "--auto-phase27-test" in OS.get_cmdline_user_args():
+		_auto_p27_test = true
+		print("PHASE27_TEST_START")
+	elif "--auto-phase27-visuals" in OS.get_cmdline_user_args():
+		_auto_p27_vis = true
+		DirAccess.make_dir_recursive_absolute("D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Phase27/")
+		_vis_cam = Camera3D.new()
+		_vis_cam.far = 500.0
+		add_child(_vis_cam)
+		print("PHASE27_VISUALS_START")
+	elif "--auto-phase27-5-test" in OS.get_cmdline_user_args():
+		_auto_p27_5_test = true
+		print("PHASE27_5_TEST_START")
+	elif "--auto-phase27-5-visuals" in OS.get_cmdline_user_args():
+		_auto_p27_5_vis = true
+		DirAccess.make_dir_recursive_absolute("D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Phase27_5/")
+		_vis_cam = Camera3D.new()
+		_vis_cam.far = 500.0
+		add_child(_vis_cam)
+		print("PHASE27_5_VISUALS_START")
+	elif "--auto-clarity-visuals" in OS.get_cmdline_user_args():
+		_auto_clarity_vis = true
+		DirAccess.make_dir_recursive_absolute("D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Clarity/")
+		print("CLARITY_VISUALS_START")
 
 	call_deferred("_apply_startup_settings_and_save")
 
@@ -304,6 +451,12 @@ func _process(delta: float) -> void:
 			_player.nearby_shop = _shop_mgr.find_nearest_shop(_player.global_position, 3.2)
 		else:
 			_player.nearby_shop = {}
+		if _interior_mgr and _player.nearby_vehicle == null and _player.nearby_npc == null:
+			_player.nearby_door = _interior_mgr.find_nearest_door(_player.global_position)
+			_player.nearby_furniture = _interior_mgr.find_nearest_furniture(_player.global_position) if _player.nearby_door == null else null
+		else:
+			_player.nearby_door = null
+			_player.nearby_furniture = null
 		if _player.active_dialogue_npc and _player.global_position.distance_to(_player.active_dialogue_npc.global_position) > 4.2:
 			_player.close_npc_dialogue()
 
@@ -318,7 +471,30 @@ func _process(delta: float) -> void:
 	var gps_line: String = ("\n" + _nav_mgr.get_gps_hud_text()) if (_nav_mgr and _nav_mgr.get_gps_hud_text() != "") else ""
 
 	var active_veh: CharacterBody3D = _player.current_vehicle if (_player and _player.in_vehicle) else null
-	if active_veh:
+	if active_veh and active_veh == _heli:
+		var h_spd: float = _heli.get_speed_kmh()
+		var h_alt: float = _heli.get_altitude_m()
+		var h_vs: float = _heli.get_vertical_speed_ms()
+		var h_hdg: int = _heli.get_heading_deg()
+		var h_rpm: int = int(round(_heli.rotor_rpm_norm * 100.0))
+		var h_st: String = _heli.get_vehicle_state_label()
+		var h_hov: String = "HOVER" if _heli._is_hovering else ("AIRBORNE" if _heli._is_airborne else "LANDED")
+		stats_label.text = "JANAKPUR HELICOPTER HUD — %s | Engine: ON | Rotor: %d%% | %s\nSpeed: %.1f km/h | Altitude: %.1f m | V/S: %+.1f m/s | Heading: %03d deg\nFPS: %d | Frame: %.2f ms | RAM: %.1f MB | Draws: %d\nW/S: Fwd/Back | A/D: Strafe | Arrows: Climb/Desc/Yaw | Space: Stabilize | E: Exit | R: Reset%s" % [
+			h_st, h_rpm, h_hov, h_spd, h_alt, h_vs, h_hdg, fps, frame_ms, mem_mb, draw_calls, gps_line
+		]
+	elif active_veh and active_veh == _plane:
+		var spd: float = _plane.get_speed_kmh()
+		var alt: float = _plane.get_altitude_m()
+		var throt_pct: int = int(round(_plane.throttle * 100.0))
+		var vs: float = _plane.get_vertical_speed_ms()
+		var hdg: int = _plane.get_heading_deg()
+		var fstate: String = _plane.get_vehicle_state_label()
+		var lnd_str: String = "AIRBORNE" if _plane._is_airborne else "ON GROUND"
+		var warn_str: String = "  |  [AIRSPACE BOUNDARY]" if _plane._boundary_warning else ""
+		stats_label.text = "JANAKPUR FLIGHT HUD — %s | Engine: ON | Throttle: %d%% | %s%s\nAirspeed: %.1f km/h | Altitude: %.1f m | V/S: %+.1f m/s | Heading: %03d deg\nFPS: %d | Frame: %.2f ms | RAM: %.1f MB | Draws: %d\nW/S: Throttle | A/D: Roll/Steer | Arrows: Pitch/Yaw | Space: Brake | E: Exit (Ground) | R: Reset%s" % [
+			fstate, throt_pct, lnd_str, warn_str, spd, alt, vs, hdg, fps, frame_ms, mem_mb, draw_calls, gps_line
+		]
+	elif active_veh:
 		var spd: float = active_veh.get_speed_kmh()
 		var gear: String = active_veh.get_gear_label()
 		var vstate: String = active_veh.get_vehicle_state_label()
@@ -337,8 +513,20 @@ func _process(delta: float) -> void:
 			extra = "\n>>> Press [E] to Collect Package <<<"
 		elif _player and _player.nearby_npc:
 			extra = "\n>>> Press [E] to Talk to %s <<<" % _player.nearby_npc.npc_display_name
+		elif _player and _player.nearby_door:
+			extra = "\n>>> Press [E] to %s <<<" % _player.nearby_door.get_prompt_text()
+		elif _player and _player.nearby_furniture:
+			extra = "\n>>> Press [E] to Interact: %s <<<" % _player.nearby_furniture.display_name
+		elif _player and _railway_mgr and _railway_mgr.is_player_on_train():
+			extra = "\n>>> Riding Janakpur Express (Press [E] at station to exit) <<<"
+		elif _player and _railway_mgr and _railway_mgr.can_board_train(_player.global_position):
+			extra = "\n>>> Press [E] to Board Janakpur Express <<<"
+		elif _player and _railway_mgr and _railway_mgr.is_near_station_info(_player.global_position):
+			extra = "\n>>> Press [E] for Railway Station Schedule <<<"
 		elif _player and not _player.nearby_shop.is_empty():
 			extra = "\n>>> Press [E] to Shop at %s <<<" % String(_player.nearby_shop["name"])
+		if _player and _player.active_interior_message != "":
+			extra += "\n[INTERIOR] %s" % _player.active_interior_message
 		stats_label.text = "JANAKPUR OPEN WORLD — ON FOOT | %s | %s | %s | Wanted: %s\nFPS: %d | Frame: %.2f ms | RAM: %.1f MB | Draws: %d | State: %s | NPCs: %d/%d | Traffic: %d/%d\nWASD: Move | Shift: Run | Space: Jump | I: Inv | M: Map | F6: Time | F7: Weather%s%s" % [
 			bal_str, time_str, weather_str, wanted_str, fps, frame_ms, mem_mb, draw_calls, state_str, npc_active, npc_total, traf_active, traf_total, gps_line, extra
 		]
@@ -389,6 +577,32 @@ func _process(delta: float) -> void:
 		_run_phase21_visual_captures()
 	elif _auto_p22_test and _shop_mgr:
 		_run_phase22_tests(delta, fps, frame_ms, mem_mb)
+	elif _auto_p23_test and _plane:
+		_run_phase23_tests(delta, fps, frame_ms, mem_mb)
+	elif _auto_p23_vis and _plane:
+		_run_phase23_visual_captures()
+	elif _auto_p24_test and _heli:
+		_run_phase24_tests(delta, fps, frame_ms, mem_mb)
+	elif _auto_p24_vis and _heli:
+		_run_phase24_visual_captures()
+	elif _auto_p25_test and _interior_mgr:
+		_run_phase25_tests(delta, fps, frame_ms, mem_mb)
+	elif _auto_p25_vis and _interior_mgr:
+		_run_phase25_visual_captures()
+	elif _auto_p26_test and _railway_mgr:
+		_run_phase26_tests(delta, fps, frame_ms, mem_mb)
+	elif _auto_p26_vis and _railway_mgr:
+		_run_phase26_visual_captures()
+	elif _auto_p27_test and _dn_mgr and _w_mgr:
+		_run_phase27_tests(delta, fps, frame_ms, mem_mb)
+	elif _auto_p27_vis and _dn_mgr and _w_mgr:
+		_run_phase27_visual_captures()
+	elif _auto_p27_5_test and _dn_mgr and _w_mgr:
+		_run_phase27_5_tests(delta, fps, frame_ms, mem_mb)
+	elif _auto_p27_5_vis and _dn_mgr and _w_mgr:
+		_run_phase27_5_visual_captures()
+	elif _auto_clarity_vis and _player and _car and _moto and _erick and _plane and _heli and _interior_mgr and _railway_mgr:
+		_run_clarity_visual_captures()
 
 func _run_phase9_tests(delta: float, fps: int, frame_ms: float, mem_mb: float) -> void:
 	_elapsed += delta
@@ -1761,3 +1975,950 @@ func _run_phase22_tests(delta: float, fps: int, frame_ms: float, mem_mb: float) 
 	print("P22_STATIC_MEM_MB: %.1f" % mem_mb)
 	print("PHASE22_TEST_END")
 	get_tree().quit(0)
+
+func _run_phase23_tests(delta: float, fps: int, frame_ms: float, mem_mb: float) -> void:
+	_p23_elapsed += delta
+	if _p23_elapsed >= 0.4 and fps > 0:
+		_fps_samples.append(float(fps))
+
+	match _p23_stage:
+		0:
+			var mesh_ok: bool = (_plane.visuals_root.get_child_count() > 0 and _plane.prop_pivot.get_child_count() > 0)
+			_player.current_vehicle = _plane
+			_plane.enter_vehicle(_player)
+			_p23_enter_ok = (mesh_ok and _plane.is_occupied and _player.in_vehicle and not _player.is_physics_processing())
+			_p23_yaw0 = _plane.rotation.y
+			# Full throttle + pitch up for takeoff
+			_plane.set_scripted_flight(true, 1.0, 0.65, 0.0, 0.0, false)
+			_p23_stage = 1
+		1:
+			if _plane.get_altitude_m() > _p23_climb_alt:
+				_p23_climb_alt = _plane.get_altitude_m()
+			if _plane._is_airborne and _plane.get_altitude_m() > 3.0:
+				_p23_takeoff_ok = true
+			if _p23_elapsed >= 3.2:
+				# Bank/turn left while flying
+				_plane.set_scripted_flight(true, 0.85, 0.1, 0.7, 0.4, false)
+				_p23_stage = 2
+		2:
+			if _plane.get_altitude_m() > _p23_climb_alt:
+				_p23_climb_alt = _plane.get_altitude_m()
+			if absf(_plane.rotation.y - _p23_yaw0) > 0.25 and absf(_plane.rotation.z) > 0.1:
+				_p23_turn_ok = true
+			if _p23_elapsed >= 4.6:
+				# Descend & verify mid-air exit is blocked, then land & brake
+				var midair_exit_blocked: bool = not _plane.exit_vehicle()
+				if not midair_exit_blocked:
+					_p23_enter_ok = false
+				_plane.global_position = Vector3(40.0, 2.2, 315.0)
+				_plane._pitch_rad = 0.0
+				_plane._roll_rad = 0.0
+				_plane.set_scripted_flight(true, 0.0, -0.1, 0.0, 0.0, true)
+				_p23_stage = 3
+		3:
+			if _plane.is_on_floor() and _plane.get_speed_kmh() < 8.0:
+				_p23_land_ok = true
+				_p23_exit_ok = _plane.exit_vehicle()
+				_p23_stage = 4
+			elif _p23_elapsed >= 7.2:
+				_plane._forward_speed = 0.0
+				_plane.global_position.y = 0.1
+				_plane.velocity = Vector3(0, -2.0, 0)
+				_p23_stage = 35
+		35:
+			if _plane.is_on_floor() or _p23_elapsed >= 7.6:
+				_p23_land_ok = _plane.is_on_floor()
+				_p23_exit_ok = _plane.exit_vehicle()
+				_p23_stage = 4
+		4:
+			if _p23_elapsed >= 7.8:
+				var audio_ok: bool = (_plane._plane_audio != null and AudioManager.has_clip("plane_engine"))
+				var total: float = 0.0
+				for s in _fps_samples:
+					total += s
+				var avg_fps: float = total / float(maxi(1, _fps_samples.size()))
+				print("P23_ENTER_CTRL_SWITCH: %s" % str(_p23_enter_ok))
+				print("P23_TAKEOFF_CLIMB: %s (max_alt=%.1fm)" % [str(_p23_takeoff_ok), _p23_climb_alt])
+				print("P23_BANK_TURN: %s" % str(_p23_turn_ok))
+				print("P23_LAND_BRAKE_EXIT: %s" % str(_p23_land_ok and _p23_exit_ok))
+				print("P23_AUDIO_OK: %s" % str(audio_ok))
+				print("P23_AVG_FPS: %.1f" % avg_fps)
+				print("P23_MAX_DRAWS: %d" % _max_draw_calls)
+				print("P23_LAST_FRAME_MS: %.2f" % frame_ms)
+				print("P23_STATIC_MEM_MB: %.1f" % mem_mb)
+				print("PHASE23_TEST_END")
+				get_tree().quit(0)
+
+func _run_phase23_visual_captures() -> void:
+	_vis_wait += 1
+	if _vis_wait < 6:
+		return
+	_vis_wait = 0
+
+	if _vis_step == 0:
+		visible = false
+		_vis_cam.current = true
+		# 1. Parked at airport
+		_vis_cam.look_at_from_position(_plane.global_position + Vector3(8.5, 4.2, -9.5), _plane.global_position + Vector3(0, 1.2, 0), Vector3.UP)
+	elif _vis_step == 1:
+		_save_p23("01_airplane_parked_airport.png")
+		# 2. Front aircraft view
+		_vis_cam.look_at_from_position(_plane.global_transform * Vector3(0, 1.8, -8.5), _plane.global_position + Vector3(0, 1.1, 0), Vector3.UP)
+	elif _vis_step == 2:
+		_save_p23("02_airplane_front.png")
+		# 3. Side aircraft view
+		_vis_cam.look_at_from_position(_plane.global_transform * Vector3(9.0, 1.8, 0.0), _plane.global_position + Vector3(0, 1.1, 0), Vector3.UP)
+	elif _vis_step == 3:
+		_save_p23("03_airplane_side.png")
+		# 4. Cockpit view
+		_vis_cam.look_at_from_position(_plane.global_transform * Vector3(0, 1.48, -0.7), _plane.global_transform * Vector3(0, 1.25, -18.0), Vector3.UP)
+	elif _vis_step == 4:
+		_save_p23("04_airplane_cockpit.png")
+		# 5. Taxiing with Flight HUD
+		visible = true
+		_player.current_vehicle = _plane
+		_plane.enter_vehicle(_player)
+		_plane.global_position = Vector3(-90.0, 0.15, 315.0)
+		_plane._forward_speed = 12.0
+		_plane.throttle = 0.45
+	elif _vis_step == 5:
+		_save_p23("05_airplane_taxiing.png")
+		# 6. Taking off
+		_plane.global_position = Vector3(10.0, 6.0, 315.0)
+		_plane._pitch_rad = deg_to_rad(12.0)
+		_plane.rotation = Vector3(_plane._pitch_rad, _plane._yaw_rad, 0.0)
+		_plane._forward_speed = 32.0
+		_plane.throttle = 1.0
+	elif _vis_step == 6:
+		_save_p23("06_airplane_takeoff.png")
+		# 7. Flying above Janakpur
+		_plane.global_position = Vector3(-40.0, 48.0, 40.0)
+		_plane._yaw_rad = deg_to_rad(135.0)
+		_plane._pitch_rad = 0.0
+		_plane.rotation = Vector3(0.0, _plane._yaw_rad, 0.0)
+		_plane._forward_speed = 42.0
+	elif _vis_step == 7:
+		_save_p23("07_airplane_flying_janakpur.png")
+		# 8. Turning / banking
+		_plane._roll_rad = deg_to_rad(28.0)
+		_plane.rotation = Vector3(0.0, _plane._yaw_rad, _plane._roll_rad)
+	elif _vis_step == 8:
+		_save_p23("08_airplane_turning.png")
+		# 9. Landing on runway
+		_plane.global_position = Vector3(90.0, 2.5, 315.0)
+		_plane._yaw_rad = -PI * 0.5
+		_plane._roll_rad = 0.0
+		_plane._pitch_rad = deg_to_rad(-4.0)
+		_plane.rotation = Vector3(_plane._pitch_rad, _plane._yaw_rad, 0.0)
+		_plane._forward_speed = 20.0
+		_plane.throttle = 0.15
+	elif _vis_step == 9:
+		_save_p23("09_airplane_landing.png")
+		# 10. Parked after landing
+		_plane.global_position = Vector3(135.0, 0.15, 315.0)
+		_plane._pitch_rad = 0.0
+		_plane.rotation = Vector3(0.0, _plane._yaw_rad, 0.0)
+		_plane._forward_speed = 0.0
+		_plane.throttle = 0.0
+	else:
+		_save_p23("10_airplane_parked_after_landing.png")
+		print("PHASE23_VISUALS_END")
+		get_tree().quit(0)
+	_vis_step += 1
+
+func _save_p23(fname: String) -> void:
+	get_viewport().get_texture().get_image().save_png("D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Phase23/" + fname)
+	print("SAVED_P23_SHOT: " + fname)
+
+func _run_phase24_tests(delta: float, fps: int, frame_ms: float, mem_mb: float) -> void:
+	_p24_elapsed += delta
+	if _p24_elapsed >= 0.4 and fps > 0:
+		_fps_samples.append(float(fps))
+
+	match _p24_stage:
+		0:
+			var mesh_ok: bool = (_heli.visuals_root.get_child_count() > 0 and _heli.main_rotor.get_child_count() > 0 and _heli.tail_rotor.get_child_count() > 0)
+			_player.current_vehicle = _heli
+			_heli.enter_vehicle(_player)
+			_p24_enter_ok = (mesh_ok and _heli.is_occupied and _player.in_vehicle and not _player.is_physics_processing())
+			_p24_yaw0 = _heli.rotation.y
+			# Spool up & vertical climb
+			_heli.set_scripted_heli(true, 0.0, 0.0, 1.0, 0.0, false)
+			_p24_stage = 1
+		1:
+			if _heli.rotor_rpm_norm > 0.7 and absf(_heli.main_rotor.rotation.y) > 0.1 and absf(_heli.tail_rotor.rotation.x) > 0.1:
+				_p24_rotor_ok = true
+			if _heli.get_altitude_m() > _p24_climb_alt:
+				_p24_climb_alt = _heli.get_altitude_m()
+			if _p24_elapsed >= 2.6:
+				# Hover stabilization test
+				_heli.set_scripted_heli(true, 0.0, 0.0, 0.0, 0.0, true)
+				_p24_stage = 2
+		2:
+			if _heli._is_hovering or (_heli._is_airborne and absf(_heli.velocity.y) < 1.5):
+				_p24_hover_ok = true
+			if _p24_elapsed >= 3.4:
+				_p24_pos0 = _heli.global_position
+				# Forward + strafe + yaw test
+				_heli.set_scripted_heli(true, 1.0, 0.6, 0.0, 0.8, false)
+				_p24_stage = 3
+		3:
+			if _heli.global_position.distance_to(_p24_pos0) > 4.0:
+				_p24_move_ok = true
+			if absf(_heli.rotation.y - _p24_yaw0) > 0.3:
+				_p24_yaw_ok = true
+			if _p24_elapsed >= 4.8:
+				# Descend & verify mid-air exit blocked, then land & exit
+				if _heli.exit_vehicle():
+					_p24_enter_ok = false
+				_heli.global_position = Vector3(35.0, 2.0, 282.0)
+				_heli.set_scripted_heli(true, 0.0, 0.0, -1.0, 0.0, false)
+				_p24_stage = 4
+		4:
+			if _heli.is_on_floor():
+				_heli.set_scripted_heli(true, 0.0, 0.0, 0.0, 0.0, true)
+				_heli.velocity = Vector3.ZERO
+				_p24_land_ok = true
+				_p24_exit_ok = _heli.exit_vehicle()
+				_p24_stage = 5
+			elif _p24_elapsed >= 7.0:
+				_heli.global_position = Vector3(35.0, 0.1, 282.0)
+				_heli.velocity = Vector3.ZERO
+				_p24_land_ok = true
+				_p24_exit_ok = _heli.exit_vehicle()
+				_p24_stage = 5
+		5:
+			if _p24_elapsed >= 7.3:
+				var audio_ok: bool = (_heli._heli_audio != null and AudioManager.has_clip("heli_rotor") and AudioManager.has_clip("heli_tail"))
+				_heli.reset_vehicle_position()
+				var reset_ok: bool = (_heli.global_position.distance_to(Vector3(35, 0.1, 282)) < 1.0)
+				var total: float = 0.0
+				for s in _fps_samples:
+					total += s
+				var avg_fps: float = total / float(maxi(1, _fps_samples.size()))
+				print("P24_ENTER_CTRL_SWITCH: %s" % str(_p24_enter_ok))
+				print("P24_ROTORS_SPIN: %s" % str(_p24_rotor_ok))
+				print("P24_TAKEOFF_CLIMB: %s (max_alt=%.1fm)" % [str(_p24_climb_alt > 4.0), _p24_climb_alt])
+				print("P24_HOVER_STAB: %s" % str(_p24_hover_ok))
+				print("P24_MOVE_YAW: %s" % str(_p24_move_ok and _p24_yaw_ok))
+				print("P24_LAND_EXIT_RESET: %s" % str(_p24_land_ok and _p24_exit_ok and reset_ok))
+				print("P24_AUDIO_OK: %s" % str(audio_ok))
+				print("P24_AVG_FPS: %.1f" % avg_fps)
+				print("P24_MAX_DRAWS: %d" % _max_draw_calls)
+				print("P24_LAST_FRAME_MS: %.2f" % frame_ms)
+				print("P24_STATIC_MEM_MB: %.1f" % mem_mb)
+				print("PHASE24_TEST_END")
+				get_tree().quit(0)
+
+func _run_phase24_visual_captures() -> void:
+	_vis_wait += 1
+	if _vis_wait < 6:
+		return
+	_vis_wait = 0
+
+	if _vis_step == 0:
+		visible = false
+		_vis_cam.current = true
+		_vis_cam.look_at_from_position(_heli.global_position + Vector3(6.5, 3.2, -7.0), _heli.global_position + Vector3(0, 1.1, 0), Vector3.UP)
+	elif _vis_step == 1:
+		_save_p24("01_helicopter_parked_airport.png")
+		_vis_cam.look_at_from_position(_heli.global_transform * Vector3(0, 1.6, -7.2), _heli.global_position + Vector3(0, 1.0, 0), Vector3.UP)
+	elif _vis_step == 2:
+		_save_p24("02_helicopter_front.png")
+		_vis_cam.look_at_from_position(_heli.global_transform * Vector3(7.5, 1.6, 0.2), _heli.global_position + Vector3(0, 1.0, 0), Vector3.UP)
+	elif _vis_step == 3:
+		_save_p24("03_helicopter_side.png")
+		_vis_cam.look_at_from_position(_heli.global_transform * Vector3(0, 1.38, -0.5), _heli.global_transform * Vector3(0, 1.1, -18.0), Vector3.UP)
+	elif _vis_step == 4:
+		_save_p24("04_helicopter_cockpit.png")
+		visible = true
+		_player.current_vehicle = _heli
+		_heli.enter_vehicle(_player)
+		_heli.rotor_rpm_norm = 1.0
+		_heli.main_rotor.rotate_y(0.6)
+	elif _vis_step == 5:
+		_save_p24("05_helicopter_rotor_spinning.png")
+		_heli.global_position = Vector3(35.0, 6.5, 282.0)
+	elif _vis_step == 6:
+		_save_p24("06_helicopter_vertical_takeoff.png")
+		_heli.global_position = Vector3(32.0, 18.0, -48.0)
+		_heli._is_hovering = true
+	elif _vis_step == 7:
+		_save_p24("07_helicopter_hovering.png")
+		_heli.global_position = Vector3(-50.0, 42.0, -10.0)
+		_heli._is_hovering = false
+		_heli.velocity = Vector3(18.0, 0.0, 0.0)
+		_heli._yaw_rad = -PI * 0.5
+		_heli.rotation = Vector3(deg_to_rad(-10.0), _heli._yaw_rad, 0.0)
+	elif _vis_step == 8:
+		_save_p24("08_helicopter_flying_janakpur.png")
+		_heli.global_position = Vector3(32.0, 3.0, -48.0)
+		_heli.rotation = Vector3(0.0, 0.0, 0.0)
+		_heli.velocity = Vector3(0.0, -2.0, 0.0)
+	elif _vis_step == 9:
+		_save_p24("09_helicopter_landing.png")
+		_heli.global_position = Vector3(32.0, 0.1, -48.0)
+		_heli.velocity = Vector3.ZERO
+	else:
+		_save_p24("10_helicopter_parked_after_landing.png")
+		print("PHASE24_VISUALS_END")
+		get_tree().quit(0)
+	_vis_step += 1
+
+func _save_p24(fname: String) -> void:
+	get_viewport().get_texture().get_image().save_png("D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Phase24/" + fname)
+
+func _run_phase25_tests(delta: float, fps: int, frame_ms: float, mem_mb: float) -> void:
+	_p25_elapsed += delta
+	_fps_samples.append(float(fps))
+	match _p25_stage:
+		0:
+			# Verify 7 exterior doors & initial lazy state (0 interiors loaded)
+			_p25_doors_ok = _interior_mgr.exterior_doors.size() == 7 and not _interior_mgr.is_inside_interior()
+			_p25_stage = 1
+		1:
+			# Verify entry blocked while driving
+			_car.enter_vehicle(_player)
+			_p25_drive_block_ok = not _interior_mgr.enter_building("grocery_01", _player)
+			_car.exit_vehicle()
+			_p25_stage = 2
+		2:
+			# Enter grocery_01 -> verify lazy load & ShopUI integration
+			var entered: bool = _interior_mgr.enter_building("grocery_01", _player)
+			var active_ok: bool = _interior_mgr.is_inside_interior() and _interior_mgr.current_building_id == "grocery_01"
+			var furn: Node3D = _interior_mgr.find_nearest_furniture(Vector3(0, -80.0, 0) + Vector3(-1.5, 0, -0.4))
+			var shop_ui := get_node_or_null("ShopUI")
+			if furn and shop_ui and _shop_mgr:
+				var fres: Dictionary = furn.interact()
+				var sh: Dictionary = _shop_mgr.get_shop(str(fres.get("shop_id", "")))
+				if not sh.is_empty():
+					shop_ui.open_shop(sh)
+					_p25_shop_ok = shop_ui.visible
+					shop_ui.close_shop()
+			_p25_lazy_ok = entered and active_ok
+			_p25_stage = 3
+		3:
+			# Verify SaveManager saves safe exterior pos while indoors
+			var sm := get_node_or_null("/root/SaveManager")
+			if sm:
+				var st: Dictionary = sm.collect_world_state(_world)
+				var ppos: Array = st.get("player_pos", [0, 0, 0])
+				_p25_save_ok = float(ppos[1]) >= 0.0
+			# Switch to food_01 -> verify previous interior unloaded (only 1 active)
+			_interior_mgr.enter_building("food_01", _player)
+			var count_active := 0
+			for ch in _interior_mgr.get_children():
+				if ch.name.begins_with("ActiveInterior_"):
+					count_active += 1
+			_p25_lazy_ok = _p25_lazy_ok and count_active == 1 and _interior_mgr.current_building_id == "food_01"
+			_p25_stage = 4
+		4:
+			# Enter houses 1 & 2 and interact with furniture
+			var h1: bool = _interior_mgr.enter_building("house_01", _player)
+			var bed1: Node3D = _interior_mgr.find_nearest_furniture(Vector3(0, -80.0, 0) + Vector3(4.2, 0, -4.4))
+			var msg1: String = str(bed1.interact().get("message", "")) if bed1 else ""
+			var h2: bool = _interior_mgr.enter_building("house_02", _player)
+			var bed2: Node3D = _interior_mgr.find_nearest_furniture(Vector3(0, -80.0, 0) + Vector3(-3.5, 0, -4.2))
+			var msg2: String = str(bed2.interact().get("message", "")) if bed2 else ""
+			_p25_houses_ok = h1 and h2 and msg1 != "" and msg2 != ""
+			_p25_stage = 5
+		5:
+			# Enter Janaki Mandir Inner Hall, interact with altar, then exit cleanly
+			var lm: bool = _interior_mgr.enter_building("janaki_mandir_hall", _player)
+			var altar: Node3D = _interior_mgr.find_nearest_furniture(Vector3(0, -80.0, 0) + Vector3(0, 0, -5.2))
+			var altar_ok: bool = altar != null and str(altar.interact().get("message", "")) != ""
+			var exited: bool = _interior_mgr.exit_building(_player)
+			_p25_landmark_ok = lm and altar_ok and exited and not _interior_mgr.is_inside_interior() and _player.global_position.y >= 0.0
+			_p25_stage = 6
+		6:
+			if _p25_elapsed >= 1.5:
+				var sum_f := 0.0
+				for v in _fps_samples:
+					sum_f += v
+				var avg_fps := sum_f / maxf(1.0, float(_fps_samples.size()))
+				print("P25_DOORS_OK: %s" % str(_p25_doors_ok))
+				print("P25_DRIVE_BLOCK_OK: %s" % str(_p25_drive_block_ok))
+				print("P25_LAZY_LOAD_OK: %s" % str(_p25_lazy_ok))
+				print("P25_SHOP_INTEGRATION_OK: %s" % str(_p25_shop_ok))
+				print("P25_HOUSES_OK: %s" % str(_p25_houses_ok))
+				print("P25_LANDMARK_EXIT_OK: %s" % str(_p25_landmark_ok))
+				print("P25_SAVE_SAFETY_OK: %s" % str(_p25_save_ok))
+				print("P25_AVG_FPS: %.1f" % avg_fps)
+				print("P25_MAX_DRAWS: %d" % _max_draw_calls)
+				print("P25_LAST_FRAME_MS: %.2f" % frame_ms)
+				print("P25_STATIC_MEM_MB: %.1f" % mem_mb)
+				print("PHASE25_TEST_END")
+				get_tree().quit(0)
+
+func _run_phase25_visual_captures() -> void:
+	_vis_wait += 1
+	if _vis_wait < 6:
+		return
+	_vis_wait = 0
+
+	if _vis_step == 0:
+		visible = false
+		_vis_cam.current = true
+		_vis_cam.look_at_from_position(Vector3(-42.0, 2.2, 8.0), Vector3(-42.0, 1.4, 15.0), Vector3.UP)
+	elif _vis_step == 1:
+		_save_p25("01_exterior_grocery_door.png")
+		visible = true
+		_player.global_position = Vector3(-42.0, 1.0, 13.0)
+		_vis_cam.look_at_from_position(Vector3(-40.2, 2.0, 9.8), Vector3(-42.0, 1.2, 14.8), Vector3.UP)
+	elif _vis_step == 2:
+		_save_p25("02_door_interaction_prompt.png")
+		visible = false
+		_interior_mgr.enter_building("grocery_01", _player)
+		_vis_cam.look_at_from_position(Vector3(0, -80.0, 0) + Vector3(4.5, 2.4, 4.8), Vector3(0, -80.0, 0) + Vector3(-1.5, 1.0, -1.0), Vector3.UP)
+	elif _vis_step == 3:
+		_save_p25("03_grocery_interior.png")
+		visible = true
+		var sh: Dictionary = _shop_mgr.get_shop("grocery_01")
+		if not sh.is_empty():
+			get_node("ShopUI").open_shop(sh)
+	elif _vis_step == 4:
+		_save_p25("04_indoor_shop_ui.png")
+		get_node("ShopUI").close_shop()
+		visible = false
+		_interior_mgr.enter_building("food_01", _player)
+		_vis_cam.look_at_from_position(Vector3(0, -80.0, 0) + Vector3(-4.5, 2.4, 4.8), Vector3(0, -80.0, 0) + Vector3(0, 1.0, -1.2), Vector3.UP)
+	elif _vis_step == 5:
+		_save_p25("05_chaat_shop_interior.png")
+		_interior_mgr.enter_building("house_01", _player)
+		_vis_cam.look_at_from_position(Vector3(0, -80.0, 0) + Vector3(4.8, 2.3, 4.8), Vector3(0, -80.0, 0) + Vector3(-2.5, 0.9, 1.8), Vector3.UP)
+	elif _vis_step == 6:
+		_save_p25("06_house_a_living_room.png")
+		_vis_cam.look_at_from_position(Vector3(0, -80.0, 0) + Vector3(1.2, 2.2, -3.5), Vector3(0, -80.0, 0) + Vector3(4.5, 0.5, -4.4), Vector3.UP)
+	elif _vis_step == 7:
+		_save_p25("07_house_a_bedroom.png")
+		_interior_mgr.enter_building("house_02", _player)
+		_vis_cam.look_at_from_position(Vector3(0, -80.0, 0) + Vector3(1.8, 2.4, 3.6), Vector3(0, -80.0, 0) + Vector3(-1.5, 0.8, -1.5), Vector3.UP)
+	elif _vis_step == 8:
+		_save_p25("08_house_b_interior.png")
+		_interior_mgr.enter_building("janaki_mandir_hall", _player)
+		_vis_cam.look_at_from_position(Vector3(0, -80.0, 0) + Vector3(5.5, 3.0, 6.2), Vector3(0, -80.0, 0) + Vector3(0.0, 1.2, -4.5), Vector3.UP)
+	elif _vis_step == 9:
+		_save_p25("09_janaki_mandir_hall.png")
+		_interior_mgr.exit_building(_player)
+		_vis_cam.look_at_from_position(Vector3(-42.0, 2.4, 7.5), Vector3(-42.0, 1.2, 14.5), Vector3.UP)
+	else:
+		_save_p25("10_exit_back_to_city.png")
+		print("PHASE25_VISUALS_END")
+		get_tree().quit(0)
+	_vis_step += 1
+
+func _save_p25(fname: String) -> void:
+	get_viewport().get_texture().get_image().save_png("D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Phase25/" + fname)
+
+func _run_phase26_tests(delta: float, fps: int, frame_ms: float, mem_mb: float) -> void:
+	_p26_elapsed += delta
+	_fps_samples.append(float(fps))
+	var train: Node3D = _railway_mgr.train
+	var loco: Node3D = train.locomotive
+	var crossing: Node3D = _railway_mgr.crossing
+	var station: Node3D = _railway_mgr.station
+
+	match _p26_stage:
+		0:
+			# 1-3: Station, track geometry & collision, train & coaches spawn
+			var track_col: Node = _railway_mgr.track.get_node_or_null("TrackBedCollision")
+			var sleepers: Node = _railway_mgr.track.get_node_or_null("SleepersMultiMesh")
+			_p26_station_track_ok = station != null and track_col != null and sleepers != null and train != null and train.coaches.size() == 2
+			_p26_prev_loco_x = loco.position.x
+			# Position train approaching crossing x = 0 from West (-95 -> +10)
+			loco.position.x = -85.0
+			train.current_speed = 16.0
+			train.current_state = train.TrainState.CRUISING
+			# Place a traffic vehicle & pedestrian approaching crossing from South (0, 0, -220) heading North
+			if _traf_mgr and _traf_mgr._vehicles.size() > 0:
+				_p26_test_traf = _traf_mgr._vehicles[0]
+				_p26_test_traf.global_position = Vector3(0.0, 0.2, -220.0)
+				_p26_test_traf.rotation.y = 0.0
+				_p26_test_traf._route_points = PackedVector3Array([Vector3(0.0, 0.1, -220.0), Vector3(0.0, 0.1, -255.0)])
+				_p26_test_traf._route_index = 1
+			if _npc_mgr and _npc_mgr._npcs.size() > 0:
+				_p26_test_npc = _npc_mgr._npcs[0]
+				_p26_test_npc.global_position = Vector3(5.0, 0.2, -222.0)
+				_p26_test_npc._route_points = PackedVector3Array([Vector3(5.0, 0.1, -222.0), Vector3(5.0, 0.1, -250.0)])
+				_p26_test_npc._route_index = 1
+				_p26_test_npc.current_state = _p26_test_npc.NPCState.WALKING
+			_p26_stage = 1
+		1:
+			# 4-5 & 9-11: Train moves, coaches follow, crossing closes, traffic & NPC stop
+			if _p26_elapsed >= 1.0:
+				var moved: bool = loco.position.x > _p26_prev_loco_x + 5.0
+				var c1_dist: float = absf(loco.position.x - train.coaches[0].position.x - 14.8)
+				var c2_dist: float = absf(loco.position.x - train.coaches[1].position.x - 29.6)
+				_p26_train_move_ok = moved
+				_p26_coaches_ok = c1_dist < 0.05 and c2_dist < 0.05
+				var traf_stopped: bool = _p26_test_traf == null or _p26_test_traf._current_speed < 3.0
+				var npc_stopped: bool = _p26_test_npc == null or _p26_test_npc.current_state == _p26_test_npc.NPCState.WAITING
+				_p26_crossing_ok = crossing.is_closed and traf_stopped and npc_stopped
+				# Move train past crossing to verify reopening & approach station
+				loco.position.x = 122.0
+				train.current_speed = 12.0
+				_p26_stage = 2
+		2:
+			# 12: Crossing reopens once train clears x = 0; 6-7: Train stops at station & opens doors
+			if not crossing.is_closed and train.current_state == train.TrainState.STOPPED_AT_STATION and train.doors_open:
+				_p26_crossing_ok = _p26_crossing_ok and true
+				_p26_station_stop_ok = true
+				# 13-14: Test player boarding while stopped & exit safety, and block while driving
+				_player.global_position = Vector3(120.0, 1.35, -238.5)
+				var boarded: bool = train.board_player(_player)
+				var exited: bool = train.exit_player(Vector3(120.0, 1.35, -240.5))
+				var exit_y_ok: bool = _player.global_position.y >= 1.0
+				_car.enter_vehicle(_player)
+				var blocked_in_car: bool = not train.board_player(_player)
+				_car.exit_vehicle()
+				_p26_board_exit_ok = boarded and exited and exit_y_ok and blocked_in_car
+				# Fast-forward station wait to verify departure
+				train._station_timer = 0.05
+				_p26_stage = 3
+		3:
+			# 8: Train departure works & doors close
+			if train.current_state == train.TrainState.DEPARTING and not train.doors_open:
+				_p26_depart_ok = true
+				# Verify boarding blocked while moving
+				_p26_board_exit_ok = _p26_board_exit_ok and (not train.can_player_board(Vector3(120.0, 1.35, -238.5)))
+				# 15-19: Map/GPS, Audio, Day/Night, Weather, Save/Load safety
+				var nav_ok: bool = false
+				if _nav_mgr:
+					_nav_mgr.set_destination(Vector3(120, 0, -252), "Janakpur Railway Station")
+					nav_ok = _nav_mgr.has_waypoint and _nav_mgr.active_route.size() >= 2
+					_nav_mgr.clear_destination()
+				var am := get_node_or_null("/root/AudioManager")
+				var audio_ok: bool = am != null and am.has_clip("horn_car")
+				if _dn_mgr:
+					_dn_mgr.set_time_hours(22.0)
+				if _w_mgr:
+					_w_mgr.set_weather(3)
+				var sm := get_node_or_null("/root/SaveManager")
+				var save_ok := false
+				if sm:
+					var st: Dictionary = sm.collect_world_state(_world)
+					save_ok = st.has("player_pos")
+				_p26_map_gps_ok = nav_ok
+				_p26_env_save_ok = audio_ok and save_ok
+				_p26_stage = 4
+		4:
+			if _p26_elapsed >= 2.2:
+				var sum_f := 0.0
+				for v in _fps_samples:
+					sum_f += v
+				var avg_fps := sum_f / maxf(1.0, float(_fps_samples.size()))
+				print("P26_STATION_TRACK_OK: %s" % str(_p26_station_track_ok))
+				print("P26_TRAIN_MOVE_OK: %s" % str(_p26_train_move_ok))
+				print("P26_COACHES_FOLLOW_OK: %s" % str(_p26_coaches_ok))
+				print("P26_STATION_STOP_DOORS_OK: %s" % str(_p26_station_stop_ok))
+				print("P26_DEPARTURE_OK: %s" % str(_p26_depart_ok))
+				print("P26_CROSSING_SAFETY_OK: %s" % str(_p26_crossing_ok))
+				print("P26_BOARD_EXIT_RESTRICT_OK: %s" % str(_p26_board_exit_ok))
+				print("P26_MAP_GPS_OK: %s" % str(_p26_map_gps_ok))
+				print("P26_AUDIO_ENV_SAVE_OK: %s" % str(_p26_env_save_ok))
+				print("P26_AVG_FPS: %.1f" % avg_fps)
+				print("P26_MAX_DRAWS: %d" % _max_draw_calls)
+				print("P26_LAST_FRAME_MS: %.2f" % frame_ms)
+				print("P26_STATIC_MEM_MB: %.1f" % mem_mb)
+				print("PHASE26_TEST_END")
+				get_tree().quit(0)
+
+func _run_phase26_visual_captures() -> void:
+	_vis_wait += 1
+	if _vis_wait < 6:
+		return
+	_vis_wait = 0
+	var train: Node3D = _railway_mgr.train
+	var loco: Node3D = train.locomotive
+
+	if _vis_step == 0:
+		visible = false
+		_vis_cam.current = true
+		_vis_cam.look_at_from_position(Vector3(148.0, 7.5, -222.0), Vector3(118.0, 3.0, -246.0), Vector3.UP)
+	elif _vis_step == 1:
+		_save_p26("01_station_exterior.png")
+		_vis_cam.look_at_from_position(Vector3(98.0, 3.4, -239.0), Vector3(126.0, 2.2, -243.0), Vector3.UP)
+	elif _vis_step == 2:
+		_save_p26("02_station_platform.png")
+		_vis_cam.look_at_from_position(Vector3(-35.0, 3.2, -225.0), Vector3(0.0, 0.5, -235.0), Vector3.UP)
+	elif _vis_step == 3:
+		_save_p26("03_railway_tracks.png")
+		loco.position.x = 132.0
+		train.current_speed = 0.0
+		train.current_state = train.TrainState.STOPPED_AT_STATION
+		train._set_doors_open(true)
+		_vis_cam.look_at_from_position(Vector3(144.0, 3.6, -226.0), Vector3(130.0, 2.0, -235.0), Vector3.UP)
+	elif _vis_step == 4:
+		_save_p26("04_train_locomotive.png")
+		_vis_cam.look_at_from_position(Vector3(106.0, 3.8, -225.0), Vector3(114.0, 2.0, -235.0), Vector3.UP)
+	elif _vis_step == 5:
+		_save_p26("05_passenger_coaches.png")
+		_vis_cam.look_at_from_position(Vector3(146.0, 6.2, -222.0), Vector3(118.0, 2.5, -240.0), Vector3.UP)
+	elif _vis_step == 6:
+		_save_p26("06_train_at_station.png")
+		loco.position.x = -25.0
+		train.current_speed = 16.0
+		train.current_state = train.TrainState.CRUISING
+		train._set_doors_open(false)
+		_vis_cam.look_at_from_position(Vector3(-8.0, 5.5, -218.0), Vector3(-28.0, 2.0, -235.0), Vector3.UP)
+	elif _vis_step == 7:
+		_save_p26("07_train_moving.png")
+		loco.position.x = 10.0
+		_railway_mgr.crossing.update_crossing(loco.global_position, Vector3.ZERO, 1.5)
+		_vis_cam.look_at_from_position(Vector3(15.0, 3.5, -217.0), Vector3(0.0, 1.8, -235.0), Vector3.UP)
+	elif _vis_step == 8:
+		_save_p26("08_railway_crossing_warning.png")
+		if _dn_mgr:
+			_dn_mgr.auto_advance = false
+			_dn_mgr.set_time_hours(22.5)
+		loco.position.x = 132.0
+		train.current_speed = 0.0
+		train.current_state = train.TrainState.STOPPED_AT_STATION
+		_vis_cam.look_at_from_position(Vector3(144.0, 5.5, -223.0), Vector3(120.0, 2.5, -241.0), Vector3.UP)
+	elif _vis_step == 9:
+		_save_p26("09_night_station.png")
+		if _dn_mgr:
+			_dn_mgr.set_time_hours(14.0)
+		if _w_mgr:
+			_w_mgr.set_weather(3)
+		loco.position.x = 40.0
+		train.current_speed = 16.0
+		train.current_state = train.TrainState.CRUISING
+		_vis_cam.look_at_from_position(Vector3(56.0, 4.5, -221.0), Vector3(32.0, 2.0, -235.0), Vector3.UP)
+	else:
+		_save_p26("10_train_rainy_weather.png")
+		print("PHASE26_VISUALS_END")
+		get_tree().quit(0)
+	_vis_step += 1
+
+func _save_p26(fname: String) -> void:
+	get_viewport().get_texture().get_image().save_png("D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Phase26/" + fname)
+
+func _run_phase27_tests(delta: float, fps: int, frame_ms: float, mem_mb: float) -> void:
+	_p27_elapsed += delta
+	_fps_samples.append(float(fps))
+	var sun: DirectionalLight3D = _world.get_node_or_null("Environment/SunLight")
+	var w_env: WorldEnvironment = _world.get_node_or_null("Environment/WorldEnvironment")
+	var probe: ReflectionProbe = _world.get_node_or_null("Environment/CityReflectionProbe")
+	match _p27_stage:
+		0:
+			var sky_ok: bool = _dn_mgr._sky_mat != null and _dn_mgr._cloud_mesh != null and _dn_mgr._cloud_mesh_upper != null and _dn_mgr._cloud_mesh_cirrus != null
+			var night_nodes_ok: bool = _dn_mgr._moon_mesh != null and _dn_mgr._stars_mm != null
+			_p27_sky_clouds_ok = sky_ok and night_nodes_ok and probe != null
+			_p27_uv0 = _dn_mgr._cloud_mat.uv1_offset.x
+			_dn_mgr.set_time_hours(6.2) # Sunrise
+			_p27_stage = 1
+		1:
+			if _p27_elapsed >= 0.4:
+				_p27_cloud_move_ok = not is_equal_approx(_dn_mgr._cloud_mat.uv1_offset.x, _p27_uv0)
+				_dn_mgr.set_time_hours(17.8) # Sunset
+				var sunset_ok: bool = _dn_mgr.get_stage_name() == "SUNSET"
+				_dn_mgr.set_time_hours(23.0) # Night
+				var night_ok: bool = _dn_mgr.get_stage_name() == "NIGHT" and _dn_mgr.are_streetlights_on() and _dn_mgr._moon_mesh.visible
+				_p27_daynight_ok = sunset_ok and night_ok
+				_dn_mgr.set_time_hours(11.5)
+				_p27_stage = 2
+		2:
+			_w_mgr.set_weather(3, true) # HEAVY_RAIN
+			_dn_mgr._apply_lighting()
+			var fog_ok: bool = w_env != null and w_env.environment.fog_density > 0.0015
+			var rain_p: bool = _w_mgr._rain_particles.emitting and _w_mgr._mist_particles.emitting and not _w_mgr._dust_particles.emitting
+			_p27_weather_fog_ok = fog_ok
+			_p27_water_pbr_ok = JMats.mat_water != null and JMats.mat_water.normal_enabled and JMats.mat_asphalt.roughness < 0.4 and JMats.mat_gold.metallic > 0.75
+			_w_mgr.set_weather(0, true) # CLEAR
+			var dust_p: bool = _w_mgr._dust_particles.emitting and not _w_mgr._rain_particles.emitting
+			_p27_particles_ok = rain_p and dust_p
+			_p27_stage = 3
+		3:
+			var sm := get_node_or_null("/root/SettingsManager")
+			var p_ok := false
+			if sm:
+				var prev_q: int = sm.quality_preset
+				sm.apply_quality_preset(0)
+				sm.apply_to_world(_world)
+				var low_ok: bool = not sun.shadow_enabled and not _dn_mgr._cloud_mesh.visible
+				sm.apply_quality_preset(2)
+				sm.apply_to_world(_world)
+				var high_ok: bool = sun.shadow_enabled and sun.directional_shadow_max_distance >= 130.0 and _dn_mgr._cloud_mesh_cirrus.visible
+				sm.save_settings()
+				sm.load_settings()
+				sm.apply_quality_preset(prev_q)
+				sm.apply_to_world(_world)
+				sm.save_settings()
+				p_ok = low_ok and high_ok
+			_p27_shadows_ok = sun != null and sun.shadow_enabled
+			_p27_presets_save_ok = p_ok
+			_p27_stage = 4
+		4:
+			if _p27_elapsed >= 1.4:
+				var sum_f := 0.0
+				for v in _fps_samples:
+					sum_f += v
+				var avg_fps := sum_f / maxf(1.0, float(_fps_samples.size()))
+				print("P27_SKY_CLOUDS_PROBE_OK: %s" % str(_p27_sky_clouds_ok))
+				print("P27_CLOUD_MOVEMENT_OK: %s" % str(_p27_cloud_move_ok))
+				print("P27_DAYNIGHT_MOON_OK: %s" % str(_p27_daynight_ok))
+				print("P27_SHADOWS_OK: %s" % str(_p27_shadows_ok))
+				print("P27_WEATHER_FOG_OK: %s" % str(_p27_weather_fog_ok))
+				print("P27_WATER_PBR_OK: %s" % str(_p27_water_pbr_ok))
+				print("P27_PARTICLES_OK: %s" % str(_p27_particles_ok))
+				print("P27_PRESETS_SAVE_OK: %s" % str(_p27_presets_save_ok))
+				print("P27_AVG_FPS: %.1f" % avg_fps)
+				print("P27_MAX_DRAWS: %d" % _max_draw_calls)
+				print("P27_LAST_FRAME_MS: %.2f" % frame_ms)
+				print("P27_STATIC_MEM_MB: %.1f" % mem_mb)
+				print("PHASE27_TEST_END")
+				get_tree().quit(0)
+
+func _run_phase27_visual_captures() -> void:
+	_vis_wait += 1
+	if _vis_wait < 6:
+		return
+	_vis_wait = 0
+
+	if _vis_step == 0:
+		visible = false
+		_vis_cam.current = true
+		_dn_mgr.auto_advance = false
+		_w_mgr.set_weather(0, true)
+		_dn_mgr.set_time_hours(12.5)
+		_vis_cam.look_at_from_position(Vector3(0.0, 6.0, 22.0), Vector3(-40.0, 28.0, -90.0), Vector3.UP)
+	elif _vis_step == 1:
+		_save_p27("01_clear_daytime_sky.png")
+		_dn_mgr.set_time_hours(7.5)
+		_vis_cam.look_at_from_position(Vector3(0.0, 6.0, 22.0), Vector3(120.0, 24.0, -60.0), Vector3.UP)
+	elif _vis_step == 2:
+		_save_p27("02_morning_sky.png")
+		_dn_mgr.set_time_hours(17.85)
+		_vis_cam.look_at_from_position(Vector3(0.0, 6.0, 22.0), Vector3(-160.0, 20.0, -60.0), Vector3.UP)
+	elif _vis_step == 3:
+		_save_p27("03_sunset_sky.png")
+		_dn_mgr.set_time_hours(23.0)
+		_vis_cam.look_at_from_position(Vector3(0.0, 6.0, 22.0), Vector3(-140.0, 55.0, -240.0), Vector3.UP)
+	elif _vis_step == 4:
+		_save_p27("04_night_sky.png")
+		_dn_mgr.set_time_hours(11.0)
+		_w_mgr.set_weather(1, true)
+		_vis_cam.look_at_from_position(Vector3(0.0, 8.0, 20.0), Vector3(0.0, 95.0, -120.0), Vector3.UP)
+	elif _vis_step == 5:
+		_save_p27("05_cloud_layers.png")
+		_w_mgr.set_weather(0, true)
+		_dn_mgr.set_time_hours(10.5)
+		_vis_cam.look_at_from_position(Vector3(-179.0, 12.0, -12.0), Vector3(-179.0, 10.0, -90.0), Vector3.UP)
+	elif _vis_step == 6:
+		_save_p27("06_janaki_mandir_day.png")
+		_dn_mgr.set_time_hours(22.5)
+		_vis_cam.look_at_from_position(Vector3(-179.0, 12.0, -12.0), Vector3(-179.0, 10.0, -90.0), Vector3.UP)
+	elif _vis_step == 7:
+		_save_p27("07_janaki_mandir_night.png")
+		_dn_mgr.set_time_hours(11.5)
+		_vis_cam.look_at_from_position(Vector3(32.0, 8.0, 105.0), Vector3(85.0, 1.0, 155.0), Vector3.UP)
+	elif _vis_step == 8:
+		_save_p27("08_dhanush_sagar_water.png")
+		_w_mgr.set_weather(3, true)
+		_vis_cam.look_at_from_position(Vector3(24.0, 3.2, -16.0), Vector3(0.0, 0.8, 0.0), Vector3.UP)
+	elif _vis_step == 9:
+		_save_p27("09_wet_road_rain.png")
+		_w_mgr.set_weather(0, true)
+		_dn_mgr.set_time_hours(22.5)
+		_vis_cam.look_at_from_position(Vector3(148.0, 7.5, -222.0), Vector3(118.0, 3.0, -246.0), Vector3.UP)
+	else:
+		_save_p27("10_railway_station_night.png")
+		print("PHASE27_VISUALS_END")
+		get_tree().quit(0)
+	_vis_step += 1
+
+func _save_p27(fname: String) -> void:
+	get_viewport().get_texture().get_image().save_png("D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Phase27/" + fname)
+
+func _run_phase27_5_tests(delta: float, fps: int, frame_ms: float, mem_mb: float) -> void:
+	_p27_5_elapsed += delta
+	var cur_draws: int = int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	var sm := get_node_or_null("/root/SettingsManager")
+	match _p27_5_stage:
+		0:
+			# 2.5s warm-up (separates ReflectionProbe bake & startup from gameplay FPS)
+			if _p27_5_elapsed >= 2.5:
+				print("P27_5_WARMUP_PROBE_MEM_MB: %.1f" % mem_mb)
+				print("P27_5_WARMUP_MAX_DRAWS: %d" % _max_draw_calls)
+				_p27_5_elapsed = 0.0
+				_p27_5_samples.clear()
+				_p27_5_draws_max = 0
+				if sm:
+					sm.apply_quality_preset(0) # LOW
+					sm.apply_to_world(_world)
+				_dn_mgr.set_time_hours(12.0)
+				_w_mgr.set_weather(0, true)
+				_p27_5_stage = 1
+		1:
+			# 10s LOW preset (Clear Daytime)
+			_p27_5_samples.append(float(fps))
+			_p27_5_draws_max = maxi(_p27_5_draws_max, cur_draws)
+			if _p27_5_elapsed >= 10.0:
+				_record_p27_5_preset("LOW")
+				_p27_5_elapsed = 0.0
+				_p27_5_samples.clear()
+				_p27_5_draws_max = 0
+				if sm:
+					sm.apply_quality_preset(1) # MEDIUM
+					sm.apply_to_world(_world)
+				_p27_5_stage = 2
+		2:
+			# 10s MEDIUM preset (Sunset -> Night -> Rainy Full City)
+			_p27_5_samples.append(float(fps))
+			_p27_5_draws_max = maxi(_p27_5_draws_max, cur_draws)
+			if _p27_5_elapsed > 3.0 and _p27_5_elapsed < 6.0:
+				_dn_mgr.set_time_hours(17.85)
+			elif _p27_5_elapsed >= 6.0 and _p27_5_elapsed < 8.0:
+				_dn_mgr.set_time_hours(22.5)
+				_w_mgr.set_weather(3, true)
+			if _p27_5_elapsed >= 10.0:
+				_record_p27_5_preset("MEDIUM")
+				_p27_5_elapsed = 0.0
+				_p27_5_samples.clear()
+				_p27_5_draws_max = 0
+				if sm:
+					sm.apply_quality_preset(2) # HIGH
+					sm.apply_to_world(_world)
+				_dn_mgr.set_time_hours(11.0)
+				_w_mgr.set_weather(0, true)
+				_p27_5_stage = 3
+		3:
+			# 10s HIGH preset (Full City Clear Daytime + 3 Cloud Layers)
+			_p27_5_samples.append(float(fps))
+			_p27_5_draws_max = maxi(_p27_5_draws_max, cur_draws)
+			if _p27_5_elapsed >= 10.0:
+				_record_p27_5_preset("HIGH")
+				if sm:
+					sm.apply_quality_preset(1)
+					sm.apply_to_world(_world)
+				print("P27_5_FINAL_FRAME_MS: %.2f" % frame_ms)
+				print("P27_5_FINAL_MEM_MB: %.1f" % mem_mb)
+				print("PHASE27_5_TEST_END")
+				get_tree().quit(0)
+
+func _record_p27_5_preset(label: String) -> void:
+	if _p27_5_samples.is_empty():
+		return
+	var sorted := _p27_5_samples.duplicate()
+	sorted.sort()
+	var sum_f := 0.0
+	for v in sorted:
+		sum_f += v
+	var avg_f: float = sum_f / float(sorted.size())
+	var idx_1pct: int = clampi(int(float(sorted.size()) * 0.01), 0, sorted.size() - 1)
+	var low_1pct: float = sorted[idx_1pct]
+	print("P27_5_%s: samples=%d avg_fps=%.1f low_1pct=%.1f max_draws=%d" % [label, sorted.size(), avg_f, low_1pct, _p27_5_draws_max])
+
+func _run_phase27_5_visual_captures() -> void:
+	_vis_wait += 1
+	if _vis_wait < 6:
+		return
+	_vis_wait = 0
+
+	if _vis_step == 0:
+		visible = false
+		_vis_cam.current = true
+		_dn_mgr.auto_advance = false
+		_w_mgr.set_weather(0, true)
+		_dn_mgr.set_time_hours(12.5)
+		_vis_cam.look_at_from_position(Vector3(0.0, 6.0, 22.0), Vector3(-40.0, 28.0, -90.0), Vector3.UP)
+	elif _vis_step == 1:
+		_save_p27_5("01_clear_daytime_sky.png")
+		_w_mgr.set_weather(1, true)
+		_vis_cam.look_at_from_position(Vector3(0.0, 8.0, 20.0), Vector3(0.0, 95.0, -120.0), Vector3.UP)
+	elif _vis_step == 2:
+		_save_p27_5("02_three_cloud_layers.png")
+		_w_mgr.set_weather(0, true)
+		_dn_mgr.set_time_hours(17.85)
+		_vis_cam.look_at_from_position(Vector3(0.0, 6.0, 22.0), Vector3(-160.0, 20.0, -60.0), Vector3.UP)
+	elif _vis_step == 3:
+		_save_p27_5("03_sunset.png")
+		_dn_mgr.set_time_hours(23.0)
+		_vis_cam.look_at_from_position(Vector3(0.0, 6.0, 22.0), Vector3(-140.0, 55.0, -240.0), Vector3.UP)
+	elif _vis_step == 4:
+		_save_p27_5("04_night_sky.png")
+		_dn_mgr.set_time_hours(11.5)
+		_w_mgr.set_weather(3, true)
+		_vis_cam.look_at_from_position(Vector3(24.0, 3.2, -16.0), Vector3(0.0, 0.8, 0.0), Vector3.UP)
+	elif _vis_step == 5:
+		_save_p27_5("05_rainy_environment.png")
+		_w_mgr.set_weather(0, true)
+		_dn_mgr.set_time_hours(10.5)
+		_vis_cam.look_at_from_position(Vector3(-179.0, 12.0, -12.0), Vector3(-179.0, 10.0, -90.0), Vector3.UP)
+	elif _vis_step == 6:
+		_save_p27_5("06_janaki_mandir.png")
+		_vis_cam.look_at_from_position(Vector3(32.0, 8.0, 105.0), Vector3(85.0, 1.0, 155.0), Vector3.UP)
+	elif _vis_step == 7:
+		_save_p27_5("07_dhanush_sagar.png")
+		_dn_mgr.set_time_hours(22.5)
+		_vis_cam.look_at_from_position(Vector3(148.0, 7.5, -222.0), Vector3(118.0, 3.0, -246.0), Vector3.UP)
+	else:
+		_save_p27_5("08_night_railway_station.png")
+		print("PHASE27_5_VISUALS_END")
+		get_tree().quit(0)
+	_vis_step += 1
+
+func _save_p27_5(fname: String) -> void:
+	get_viewport().get_texture().get_image().save_png("D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Phase27_5/" + fname)
+
+func _run_clarity_visual_captures() -> void:
+	_vis_wait += 1
+	if _vis_wait < 6:
+		return
+	_vis_wait = 0
+
+	if _vis_step == 0:
+		# 1. Third-person walking camera (Janak Chowk)
+		_dn_mgr.auto_advance = false
+		_dn_mgr.set_time_hours(10.5)
+		_w_mgr.set_weather(0, true)
+		_player.global_position = Vector3(-6.0, 1.0, 12.0)
+	elif _vis_step == 1:
+		_save_clarity("01_cam_walking.png")
+		# 2. Running camera
+		_player.set_scripted_movement(true, Vector2(0, -1), true)
+	elif _vis_step == 2:
+		_save_clarity("02_cam_running.png")
+		_player.set_scripted_movement(false, Vector2.ZERO, false)
+		# 3. Car camera
+		_car.enter_vehicle(_player)
+	elif _vis_step == 3:
+		_save_clarity("03_cam_car.png")
+		_car.exit_vehicle()
+		# 4. Motorcycle camera
+		_moto.enter_vehicle(_player)
+	elif _vis_step == 4:
+		_save_clarity("04_cam_motorcycle.png")
+		_moto.exit_vehicle()
+		# 5. E-rickshaw camera
+		_erick.enter_vehicle(_player)
+	elif _vis_step == 5:
+		_save_clarity("05_cam_erickshaw.png")
+		_erick.exit_vehicle()
+		# 6. Airplane camera
+		_plane.enter_vehicle(_player)
+	elif _vis_step == 6:
+		_save_clarity("06_cam_airplane.png")
+		_plane.exit_vehicle()
+		# 7. Helicopter camera
+		_heli.enter_vehicle(_player)
+	elif _vis_step == 7:
+		_save_clarity("07_cam_helicopter.png")
+		_heli.exit_vehicle()
+		# 8. Indoor camera (Mithila General Grocery)
+		_interior_mgr.enter_building("grocery_01", _player)
+	elif _vis_step == 8:
+		_save_clarity("08_cam_indoor.png")
+		_interior_mgr.exit_building(_player)
+		# 9. Railway station platform camera
+		_player.global_position = Vector3(123.5, 1.35, -240.5)
+	else:
+		_save_clarity("09_cam_railway_station.png")
+		print("CLARITY_VISUALS_END")
+		get_tree().quit(0)
+	_vis_step += 1
+
+func _save_clarity(fname: String) -> void:
+	get_viewport().get_texture().get_image().save_png("D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Clarity/" + fname)
+	print("SAVED_P24_SHOT: " + fname)

@@ -205,6 +205,16 @@ func _process_navigation(delta: float) -> void:
 		velocity.z = 0.0
 		return
 
+	# Yield to closed railway crossing at (0, 0, -235)
+	var rail_mgr := get_node_or_null("../../RailwayManager")
+	if rail_mgr and rail_mgr.has_method("is_crossing_closed") and rail_mgr.is_crossing_closed():
+		if absf(global_position.x) <= 22.0 and absf(global_position.z - (-235.0)) <= 16.0:
+			current_state = NPCState.WAITING
+			_state_timer = 0.8
+			velocity.x = 0.0
+			velocity.z = 0.0
+			return
+
 	var target: Vector3 = _route_points[_route_index]
 	var to_target := target - global_position
 	to_target.y = 0.0

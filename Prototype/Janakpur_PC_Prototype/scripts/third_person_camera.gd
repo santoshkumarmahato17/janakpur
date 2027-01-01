@@ -20,6 +20,8 @@ extends Node3D
 var _target_yaw: float = 0.0
 var _target_pitch: float = deg_to_rad(-15.0)
 var _current_distance: float = 5.5
+var _indoor_mode: bool = false
+var _indoor_distance: float = 2.2
 
 func _ready() -> void:
 	_current_distance = clamp(camera_distance, min_distance, max_distance)
@@ -46,10 +48,20 @@ func _physics_process(delta: float) -> void:
 
 	var dist_weight := clampf(follow_smoothness * delta, 0.0, 1.0)
 	position.y = lerpf(position.y, camera_height, dist_weight)
-	spring_arm.spring_length = lerpf(spring_arm.spring_length, _current_distance, dist_weight)
+	var target_dist := _indoor_distance if _indoor_mode else _current_distance
+	spring_arm.spring_length = lerpf(spring_arm.spring_length, target_dist, dist_weight)
 
 func set_camera_distance(new_distance: float) -> void:
 	_current_distance = clamp(new_distance, min_distance, max_distance)
+
+func set_indoor_mode(enabled: bool, indoor_dist: float = 2.2, snap_yaw: float = INF) -> void:
+	_indoor_mode = enabled
+	_indoor_distance = clampf(indoor_dist, 1.5, min_distance)
+	if snap_yaw != INF:
+		_target_yaw = snap_yaw
+		rotation.y = snap_yaw
+	if spring_arm:
+		spring_arm.spring_length = _indoor_distance if enabled else _current_distance
 
 func set_camera_height(new_height: float) -> void:
 	camera_height = clamp(new_height, 0.5, 3.5)

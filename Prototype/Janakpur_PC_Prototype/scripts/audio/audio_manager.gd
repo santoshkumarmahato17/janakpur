@@ -117,6 +117,12 @@ func _generate_procedural_library() -> void:
 	_clips["sedan_engine"] = _make_engine_loop(0.35, 62.0, 124.0, 0.12, true)
 	_clips["moto_engine"] = _make_engine_loop(0.28, 95.0, 190.0, 0.18, true)
 	_clips["erick_motor"] = _make_sine_loop(0.35, 220.0, 440.0, 0.08, true)
+	_clips["plane_engine"] = _make_engine_loop(0.32, 74.0, 148.0, 0.14, true)
+	_clips["plane_prop"] = _make_noise_loop(0.35, 0.12, 0.72)
+	_clips["plane_wind"] = _make_noise_loop(1.0, 0.14, 0.85)
+	_clips["plane_touchdown"] = _make_noise_burst(0.22, 0.22, 0.6)
+	_clips["heli_rotor"] = _make_engine_loop(0.24, 34.0, 68.0, 0.18, true)
+	_clips["heli_tail"] = _make_engine_loop(0.20, 120.0, 240.0, 0.08, true)
 
 	# Horns & Vehicle SFX
 	_clips["horn_car"] = _make_dual_tone(0.32, 392.0, 493.88, 0.22)

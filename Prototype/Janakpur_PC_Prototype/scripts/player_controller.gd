@@ -34,21 +34,33 @@ var current_vehicle: Node3D = null
 var nearby_vehicle: Node3D = null
 var nearby_npc: Node3D = null
 var nearby_shop: Dictionary = {}
+var nearby_door: Node3D = null
+var nearby_furniture: Node3D = null
 var active_dialogue_npc: Node3D = null
 var active_dialogue_text: String = ""
+var active_interior_message: String = ""
 var _mission_mgr: Node3D = null
+var _shop_mgr: Node3D = null
+var _interior_mgr: Node3D = null
+var _railway_mgr: Node3D = null
 var _shop_ui: Control = null
 var _footstep_timer: float = 0.0
 
 func _ready() -> void:
 	_mission_mgr = get_node_or_null("../MissionManager")
+	_shop_mgr = get_node_or_null("../ShopManager")
+	_interior_mgr = get_node_or_null("../BuildingInteriorManager")
+	_railway_mgr = get_node_or_null("../RailwayManager")
 	_shop_ui = get_node_or_null("../BenchmarkHUD/ShopUI")
 	var args := OS.get_cmdline_user_args()
-	if not ("--auto-phase5-test" in args or "--auto-phase6-test" in args or "--auto-phase7-test" in args or "--auto-phase8-test" in args or "--auto-phase9-test" in args or "--auto-phase95-visuals" in args or "--auto-phase95-gameplay" in args or "--auto-phase10-visuals" in args or "--auto-phase11-visuals" in args or "--auto-phase12-test" in args or "--auto-phase12-visuals" in args or "--auto-phase13-test" in args or "--auto-phase13-visuals" in args or "--auto-phase14-test" in args or "--auto-phase14-visuals" in args or "--auto-phase15-test" in args or "--auto-phase15-visuals" in args or "--auto-phase16-test" in args or "--auto-phase16-visuals" in args or "--auto-phase17-test" in args or "--auto-phase17-visuals" in args or "--auto-phase18-soak" in args or "--auto-phase19-test" in args or "--auto-phase19-cross-load" in args or "--auto-phase20-test" in args or "--auto-phase21-test" in args or "--auto-phase21-visuals" in args or "--auto-phase22-test" in args):
+	if not ("--auto-phase5-test" in args or "--auto-phase6-test" in args or "--auto-phase7-test" in args or "--auto-phase8-test" in args or "--auto-phase9-test" in args or "--auto-phase95-visuals" in args or "--auto-phase95-gameplay" in args or "--auto-phase10-visuals" in args or "--auto-phase11-visuals" in args or "--auto-phase12-test" in args or "--auto-phase12-visuals" in args or "--auto-phase13-test" in args or "--auto-phase13-visuals" in args or "--auto-phase14-test" in args or "--auto-phase14-visuals" in args or "--auto-phase15-test" in args or "--auto-phase15-visuals" in args or "--auto-phase16-test" in args or "--auto-phase16-visuals" in args or "--auto-phase17-test" in args or "--auto-phase17-visuals" in args or "--auto-phase18-soak" in args or "--auto-phase19-test" in args or "--auto-phase19-cross-load" in args or "--auto-phase20-test" in args or "--auto-phase21-test" in args or "--auto-phase21-visuals" in args or "--auto-phase22-test" in args or "--auto-phase23-test" in args or "--auto-phase23-visuals" in args or "--auto-phase24-test" in args or "--auto-phase24-visuals" in args or "--auto-phase25-test" in args or "--auto-phase25-visuals" in args or "--auto-phase26-test" in args or "--auto-phase26-visuals" in args or "--auto-phase27-test" in args or "--auto-phase27-visuals" in args or "--auto-phase27-5-test" in args or "--auto-phase27-5-visuals" in args or "--auto-clarity-visuals" in args):
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		if active_interior_message != "":
+			active_interior_message = ""
+			return
 		if active_dialogue_npc:
 			close_npc_dialogue()
 			return
@@ -72,6 +84,22 @@ func _unhandled_input(event: InputEvent) -> void:
 				close_npc_dialogue()
 			elif nearby_npc:
 				open_npc_dialogue(nearby_npc)
+			elif nearby_door and _interior_mgr:
+				active_interior_message = ""
+				_interior_mgr.handle_door_interaction(nearby_door, self)
+			elif _railway_mgr and (_railway_mgr.is_player_on_train() or _railway_mgr.can_board_train(global_position) or _railway_mgr.is_near_station_info(global_position)):
+				var r_msg: String = _railway_mgr.try_board_or_exit(self)
+				if r_msg != "":
+					active_interior_message = r_msg
+			elif nearby_furniture:
+				var f_res: Dictionary = nearby_furniture.interact()
+				var s_id: String = str(f_res.get("shop_id", ""))
+				if s_id != "" and _shop_mgr and _shop_ui:
+					var sh: Dictionary = _shop_mgr.get_shop(s_id)
+					if not sh.is_empty():
+						_shop_ui.open_shop(sh)
+				else:
+					active_interior_message = str(f_res.get("message", ""))
 			elif not nearby_shop.is_empty() and _shop_ui:
 				_shop_ui.open_shop(nearby_shop)
 

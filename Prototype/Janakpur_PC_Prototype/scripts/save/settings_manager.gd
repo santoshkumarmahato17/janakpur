@@ -63,18 +63,18 @@ func save_settings() -> void:
 func apply_quality_preset(preset: int) -> void:
 	quality_preset = clampi(preset, 0, 2)
 	match quality_preset:
-		0: # Low
-			render_scale = 0.75
+		0: # Low (sharp clarity, minimal shadows/particles)
+			render_scale = 0.85
 			shadows_enabled = false
-			view_distance = 260.0
+			view_distance = 340.0
 		1: # Medium
-			render_scale = 0.90
+			render_scale = 0.95
 			shadows_enabled = true
-			view_distance = 380.0
+			view_distance = 400.0
 		2: # High
 			render_scale = 1.0
 			shadows_enabled = true
-			view_distance = 450.0
+			view_distance = 480.0
 
 func apply_display_and_audio() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -105,13 +105,28 @@ func apply_to_world(world: Node) -> void:
 	var sun := world.get_node_or_null("Environment/SunLight") as DirectionalLight3D
 	if sun:
 		sun.shadow_enabled = shadows_enabled
-		sun.directional_shadow_max_distance = 45.0 if quality_preset == 0 else (85.0 if quality_preset == 1 else 130.0)
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+		sun.directional_shadow_max_distance = 45.0 if quality_preset == 0 else (90.0 if quality_preset == 1 else 135.0)
+		sun.shadow_bias = 0.04 if quality_preset <= 1 else 0.03
+		sun.shadow_normal_bias = 1.5
 	var w_env := world.get_node_or_null("Environment/WorldEnvironment") as WorldEnvironment
 	if w_env and w_env.environment:
 		w_env.environment.fog_enabled = (quality_preset >= 1)
+	var probe := world.get_node_or_null("Environment/CityReflectionProbe") as ReflectionProbe
+	if probe:
+		probe.visible = (quality_preset >= 1)
 	var dn_mgr := world.get_node_or_null("DayNightManager")
-	if dn_mgr and dn_mgr._cloud_mesh:
-		dn_mgr._cloud_mesh.visible = (quality_preset >= 1)
+	if dn_mgr:
+		if dn_mgr.get("_cloud_mesh"):
+			dn_mgr._cloud_mesh.visible = (quality_preset >= 1)
+		if dn_mgr.get("_cloud_mesh_upper"):
+			dn_mgr._cloud_mesh_upper.visible = (quality_preset >= 1)
+		if dn_mgr.get("_cloud_mesh_cirrus"):
+			dn_mgr._cloud_mesh_cirrus.visible = (quality_preset >= 2)
+	var w_mgr := world.get_node_or_null("WeatherManager")
+	if w_mgr and w_mgr.has_method("set_particle_quality_scale"):
+		var p_scale := 0.35 if quality_preset == 0 else (0.75 if quality_preset == 1 else 1.0)
+		w_mgr.set_particle_quality_scale(p_scale)
 	var player := world.get_node_or_null("Player")
 	if player and player.has_node("CameraPivot"):
 		var cam_rig := player.get_node("CameraPivot")

@@ -64,16 +64,21 @@ static func ensure_initialized() -> void:
 
 	mat_water = StandardMaterial3D.new()
 	mat_water.albedo_color = Color(0.09, 0.36, 0.52)
-	mat_water.roughness = 0.09
-	mat_water.metallic = 0.32
+	mat_water.roughness = 0.07
+	mat_water.metallic = 0.38
+	mat_water.normal_enabled = true
+	mat_water.normal_scale = 0.32
+	mat_water.normal_texture = _make_water_normal_tex(64)
+	mat_water.uv1_scale = Vector3(0.08, 0.08, 0.08)
 
-	mat_railing = _make_mat(Color(0.24, 0.26, 0.28), 0.50)
-	mat_janaki_white = _make_tex_mat(_make_noise_tex(64, Color(0.95, 0.93, 0.89), 0.015), 0.62, Vector3(0.15, 0.15, 0.15))
-	mat_janaki_cream = _make_tex_mat(_make_noise_tex(64, Color(0.89, 0.84, 0.74), 0.02), 0.68, Vector3(0.15, 0.15, 0.15))
+	mat_railing = _make_mat(Color(0.24, 0.26, 0.28), 0.42)
+	mat_railing.metallic = 0.72
+	mat_janaki_white = _make_tex_mat(_make_noise_tex(64, Color(0.88, 0.86, 0.82), 0.015), 0.62, Vector3(0.15, 0.15, 0.15))
+	mat_janaki_cream = _make_tex_mat(_make_noise_tex(64, Color(0.84, 0.79, 0.70), 0.02), 0.66, Vector3(0.15, 0.15, 0.15))
 	mat_gold = StandardMaterial3D.new()
 	mat_gold.albedo_color = Color(0.90, 0.70, 0.22)
-	mat_gold.metallic = 0.78
-	mat_gold.roughness = 0.24
+	mat_gold.metallic = 0.82
+	mat_gold.roughness = 0.22
 
 	var mithila_tex := _make_mithila_tex(64)
 	mat_mithila_band = _make_tex_mat(mithila_tex, 0.78, Vector3(0.5, 0.5, 0.5))
@@ -145,6 +150,7 @@ static func _make_tex_mat(tex: Texture2D, rough: float, uv_scale: Vector3) -> St
 	m.roughness = rough
 	m.uv1_scale = uv_scale
 	m.uv1_triplanar = true
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	return m
 
 static func _make_noise_tex(sz: int, base: Color, variance: float) -> ImageTexture:
@@ -186,4 +192,15 @@ static func _make_mithila_tex(sz: int) -> ImageTexture:
 				elif dx + dy < 14:
 					col = indigo
 			img.set_pixel(x, y, col)
+	return ImageTexture.create_from_image(img)
+
+static func _make_water_normal_tex(sz: int) -> ImageTexture:
+	var img := Image.create(sz, sz, false, Image.FORMAT_RGB8)
+	for y in sz:
+		for x in sz:
+			var u := float(x) / float(sz) * TAU
+			var v := float(y) / float(sz) * TAU
+			var nx := cos(u * 3.0 + sin(v * 2.0)) * 0.25 + 0.5
+			var ny := sin(v * 4.0 + cos(u * 2.0)) * 0.25 + 0.5
+			img.set_pixel(x, y, Color(nx, ny, 0.92))
 	return ImageTexture.create_from_image(img)

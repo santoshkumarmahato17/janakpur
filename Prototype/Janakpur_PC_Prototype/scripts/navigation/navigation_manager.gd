@@ -59,7 +59,9 @@ func _build_road_graph() -> void:
 		Vector3(325, 0, 40),    # 14: PondRoad_North x PondRoad_East
 		Vector3(45, 0, 220),    # 15: PondRoad_South x PondRoad_West
 		Vector3(325, 0, 220),   # 16: PondRoad_South x PondRoad_East
-		Vector3(0, 0, 220)      # 17: MainAvenue_NS South
+		Vector3(0, 0, 220),     # 17: MainAvenue_NS South
+		Vector3(0, 0, -235),    # 18: MainAvenue_NS x Railway Crossing
+		Vector3(120, 0, -252)   # 19: Janakpur Dham Railway Station
 	]
 	for i in _road_nodes.size():
 		_road_adj[i] = []
@@ -71,7 +73,8 @@ func _build_road_graph() -> void:
 		[3, 11], [11, 12], [11, 17],
 		[4, 13], [13, 14], [14, 5],
 		[13, 15], [15, 16], [16, 14],
-		[15, 17]
+		[15, 17],
+		[8, 18], [18, 19]
 	]
 	for e: Array in edges:
 		(_road_adj[e[0]] as Array).append(e[1])
