@@ -98,6 +98,8 @@ func collect_world_state(world: Node) -> Dictionary:
 		"vehicle_pos": [veh_pos.x, veh_pos.y, veh_pos.z],
 		"vehicle_yaw": veh_yaw,
 		"score": score,
+		"currency": CurrencyManager.balance if get_node_or_null("/root/CurrencyManager") else 500,
+		"inventory": InventoryManager.serialize() if get_node_or_null("/root/InventoryManager") else [],
 		"time_hours": dn_mgr.time_of_day_hours if dn_mgr else 10.5,
 		"weather": int(w_mgr.current_weather) if w_mgr else 0,
 		"missions": {
@@ -260,6 +262,11 @@ func apply_world_state(world: Node, data: Dictionary) -> bool:
 			mission_mgr._hud._update_score(mission_mgr.total_score)
 		mission_mgr._update_marker_for_current_state()
 
+	if get_node_or_null("/root/CurrencyManager") and data.has("currency"):
+		CurrencyManager.set_balance(int(data["currency"]))
+	if get_node_or_null("/root/InventoryManager") and data.has("inventory"):
+		InventoryManager.deserialize(data["inventory"])
+
 	save_status_changed.emit(true, "Game loaded from Slot %d." % active_slot)
 	return true
 
@@ -274,6 +281,10 @@ func load_game_into_world(world: Node, slot: int = 1) -> bool:
 func start_new_game() -> void:
 	has_pending_load = false
 	pending_load_data = {}
+	if get_node_or_null("/root/CurrencyManager"):
+		CurrencyManager.reset_balance()
+	if get_node_or_null("/root/InventoryManager"):
+		InventoryManager.reset_inventory()
 	get_tree().paused = false
 	get_tree().change_scene_to_file("res://scenes/main_test.tscn")
 

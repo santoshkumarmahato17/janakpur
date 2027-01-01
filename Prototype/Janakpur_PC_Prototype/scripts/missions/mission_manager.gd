@@ -176,6 +176,11 @@ func handle_npc_interaction(npc_name: String) -> String:
 
 	var obj := get_current_objective()
 	if obj and obj.objective_type == MissionObjective.ObjectiveType.DELIVER_TO_NPC and obj.target_npc_name == npc_name:
+		var inv := get_node_or_null("/root/InventoryManager")
+		if inv and not inv.has_item("deepak_parcel", 1):
+			return "You don't have Deepak's parcel yet! Pick it up near his stall first."
+		if inv:
+			inv.remove_item("deepak_parcel", 1)
 		_complete_current_objective(true)
 		return "Thank you so much for delivering Deepak's parcel! Here is a small reward for your help."
 	return ""
@@ -207,6 +212,9 @@ func cancel_active_mission() -> bool:
 	active_mission = null
 	active_objective_index = -1
 	awaiting_accept_npc = ""
+	var inv := get_node_or_null("/root/InventoryManager")
+	if inv and inv.has_item("deepak_parcel", 1):
+		inv.remove_item("deepak_parcel", 1)
 	mission_cancelled.emit(m)
 	notification_requested.emit("MISSION CANCELLED", m.title, Color(0.85, 0.62, 0.25))
 	_update_marker_for_current_state()
@@ -242,6 +250,10 @@ func _complete_current_objective(show_banner: bool) -> void:
 	var obj := get_current_objective()
 	if obj == null or obj.is_completed:
 		return
+	if obj.objective_type == MissionObjective.ObjectiveType.COLLECT_ITEM:
+		var inv := get_node_or_null("/root/InventoryManager")
+		if inv:
+			inv.add_item("deepak_parcel", 1)
 	obj.current_count = obj.required_count
 	obj.is_completed = true
 	objective_completed.emit(active_mission, obj)
@@ -269,6 +281,9 @@ func _finish_active_mission() -> void:
 	m.reward_granted = true
 	m.completion_count += 1
 	total_score += m.reward_score
+	var cur := get_node_or_null("/root/CurrencyManager")
+	if cur:
+		cur.add_currency(m.reward_score)
 	active_mission = null
 	active_objective_index = -1
 	mission_completed.emit(m, m.reward_score)

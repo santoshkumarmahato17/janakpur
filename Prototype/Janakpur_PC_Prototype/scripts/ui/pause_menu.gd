@@ -22,6 +22,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 		if _map_mgr and _map_mgr.is_map_open:
 			return # Let WorldMapManager close the map first
+		var inv_ui := get_node_or_null("../InventoryUI")
+		if inv_ui and inv_ui.is_open:
+			return
+		var shp_ui := get_node_or_null("../ShopUI")
+		if shp_ui and shp_ui.is_open:
+			return
 		if not is_paused and _player and _player.active_dialogue_npc:
 			return # Let player_controller close NPC dialogue first
 		if settings_menu.visible:

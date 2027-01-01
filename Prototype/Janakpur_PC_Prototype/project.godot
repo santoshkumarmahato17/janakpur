@@ -20,6 +20,8 @@ config/features=PackedStringArray("4.8", "GL Compatibility")
 SettingsManager="*res://scripts/save/settings_manager.gd"
 SaveManager="*res://scripts/save/save_manager.gd"
 AudioManager="*res://scripts/audio/audio_manager.gd"
+CurrencyManager="*res://scripts/economy/currency_manager.gd"
+InventoryManager="*res://scripts/economy/inventory_manager.gd"
 
 [display]
 
