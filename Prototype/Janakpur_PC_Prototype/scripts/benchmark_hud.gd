@@ -44,6 +44,34 @@ var _dn_mgr: Node3D = null
 var _w_mgr: Node3D = null
 var _wanted_mgr: Node3D = null
 var _police_mgr: Node3D = null
+var _mission_mgr: Node3D = null
+var _nav_mgr: Node3D = null
+var _map_mgr: Node3D = null
+var _auto_p17_test: bool = false
+var _auto_p17_vis: bool = false
+var _p17_elapsed: float = 0.0
+var _p17_stage: int = 0
+var _p17_toggle_ok: bool = false
+var _p17_zoom_ok: bool = false
+var _p17_dest_ok: bool = false
+var _p17_route_ok: bool = false
+var _p17_clear_ok: bool = false
+var _p17_mission_ok: bool = false
+var _p17_veh_nav_ok: bool = false
+var _p17_arrive_ok: bool = false
+var _p17_ctrl_ok: bool = false
+var _auto_p16_test: bool = false
+var _auto_p16_vis: bool = false
+var _p16_elapsed: float = 0.0
+var _p16_stage: int = 0
+var _p16_init_avail: bool = false
+var _p16_start_ok: bool = false
+var _p16_dup_prevent: bool = false
+var _p16_hud_ok: bool = false
+var _p16_pkg_ok: bool = false
+var _p16_veh_preserve: bool = false
+var _p16_deliver_ok: bool = false
+var _p16_cancel_restart: bool = false
 var _auto_p15_test: bool = false
 var _auto_p15_vis: bool = false
 var _p15_elapsed: float = 0.0
@@ -113,6 +141,9 @@ func _ready() -> void:
 	_w_mgr = get_node_or_null("../WeatherManager")
 	_wanted_mgr = get_node_or_null("../WantedManager")
 	_police_mgr = get_node_or_null("../PoliceManager")
+	_mission_mgr = get_node_or_null("../MissionManager")
+	_nav_mgr = get_node_or_null("../NavigationManager")
+	_map_mgr = get_node_or_null("../WorldMapManager")
 	if "--auto-phase9-test" in OS.get_cmdline_user_args():
 		_auto_p9 = true
 		print("PHASE9_TEST_START")
@@ -178,6 +209,23 @@ func _ready() -> void:
 		_vis_cam.far = 500.0
 		add_child(_vis_cam)
 		print("PHASE15_VISUALS_START")
+	elif "--auto-phase16-test" in OS.get_cmdline_user_args():
+		_auto_p16_test = true
+		print("PHASE16_TEST_START")
+	elif "--auto-phase16-visuals" in OS.get_cmdline_user_args():
+		_auto_p16_vis = true
+		DirAccess.make_dir_recursive_absolute("D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Phase16/")
+		_vis_cam = Camera3D.new()
+		_vis_cam.far = 500.0
+		add_child(_vis_cam)
+		print("PHASE16_VISUALS_START")
+	elif "--auto-phase17-test" in OS.get_cmdline_user_args():
+		_auto_p17_test = true
+		print("PHASE17_TEST_START")
+	elif "--auto-phase17-visuals" in OS.get_cmdline_user_args():
+		_auto_p17_vis = true
+		DirAccess.make_dir_recursive_absolute("D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Phase17/")
+		print("PHASE17_VISUALS_START")
 
 func _process(delta: float) -> void:
 	var fps := Engine.get_frames_per_second()
@@ -212,6 +260,7 @@ func _process(delta: float) -> void:
 	var time_str: String = "%s (%s)" % [_dn_mgr.get_time_string(), _dn_mgr.get_stage_name()] if _dn_mgr else "10:30"
 	var weather_str: String = _w_mgr.get_weather_name() if _w_mgr else "CLEAR"
 	var wanted_str: String = _wanted_mgr.get_wanted_stars_string() if _wanted_mgr else "NONE"
+	var gps_line: String = ("\n" + _nav_mgr.get_gps_hud_text()) if (_nav_mgr and _nav_mgr.get_gps_hud_text() != "") else ""
 
 	var active_veh: CharacterBody3D = _player.current_vehicle if (_player and _player.in_vehicle) else null
 	if active_veh:
@@ -219,8 +268,8 @@ func _process(delta: float) -> void:
 		var gear: String = active_veh.get_gear_label()
 		var vstate: String = active_veh.get_vehicle_state_label()
 		var vname: String = active_veh.vehicle_display_name
-		stats_label.text = "JANAKPUR OPEN WORLD — DRIVING %s | %s | %s | Wanted: %s\nSpeed: %.1f km/h | Gear: %s | State: %s | NPCs: %d/%d | Traffic: %d/%d\nFPS: %d | Frame: %.2f ms | RAM: %.1f MB | Draws: %d\nW/S: Drive | A/D: Steer | Space: Handbrake | E: Exit | R: Reset | F6: Time | F7: Weather | F9: Wanted" % [
-			vname.to_upper(), time_str, weather_str, wanted_str, spd, gear, vstate, npc_active, npc_total, traf_active, traf_total, fps, frame_ms, mem_mb, draw_calls
+		stats_label.text = "JANAKPUR OPEN WORLD — DRIVING %s | %s | %s | Wanted: %s\nSpeed: %.1f km/h | Gear: %s | State: %s | NPCs: %d/%d | Traffic: %d/%d\nFPS: %d | Frame: %.2f ms | RAM: %.1f MB | Draws: %d\nW/S: Drive | A/D: Steer | Space: Handbrake | E: Exit | R: Reset | M: Map | F9: Wanted%s" % [
+			vname.to_upper(), time_str, weather_str, wanted_str, spd, gear, vstate, npc_active, npc_total, traf_active, traf_total, fps, frame_ms, mem_mb, draw_calls, gps_line
 		]
 	else:
 		var state_str: String = _player.get_state_name() if _player else "N/A"
@@ -229,10 +278,12 @@ func _process(delta: float) -> void:
 			extra = "\n[DIALOGUE] %s (Press [E] or Esc to close)" % _player.active_dialogue_text
 		elif _player and _player.nearby_vehicle:
 			extra = "\n>>> Press [E] to Enter %s <<<" % _player.nearby_vehicle.vehicle_display_name
+		elif _player and _mission_mgr and _mission_mgr.is_near_package(_player.global_position):
+			extra = "\n>>> Press [E] to Collect Package <<<"
 		elif _player and _player.nearby_npc:
 			extra = "\n>>> Press [E] to Talk to %s <<<" % _player.nearby_npc.npc_display_name
-		stats_label.text = "JANAKPUR OPEN WORLD — ON FOOT | %s | %s | Wanted: %s\nFPS: %d | Frame: %.2f ms | RAM: %.1f MB | Draws: %d | State: %s | NPCs: %d/%d | Traffic: %d/%d\nWASD: Move | Shift: Run | Space: Jump | Esc: Mouse | F6: Time | F7: Weather | F9: Wanted%s" % [
-			time_str, weather_str, wanted_str, fps, frame_ms, mem_mb, draw_calls, state_str, npc_active, npc_total, traf_active, traf_total, extra
+		stats_label.text = "JANAKPUR OPEN WORLD — ON FOOT | %s | %s | Wanted: %s\nFPS: %d | Frame: %.2f ms | RAM: %.1f MB | Draws: %d | State: %s | NPCs: %d/%d | Traffic: %d/%d\nWASD: Move | Shift: Run | Space: Jump | M: Map | F6: Time | F7: Weather | F9: Wanted%s%s" % [
+			time_str, weather_str, wanted_str, fps, frame_ms, mem_mb, draw_calls, state_str, npc_active, npc_total, traf_active, traf_total, gps_line, extra
 		]
 
 	if _auto_p9 and _player and _traf_mgr:
@@ -259,6 +310,14 @@ func _process(delta: float) -> void:
 		_run_phase15_tests(delta, fps, frame_ms, mem_mb)
 	elif _auto_p15_vis and _police_mgr:
 		_run_phase15_visual_captures()
+	elif _auto_p16_test and _mission_mgr and _npc_mgr:
+		_run_phase16_tests(delta, fps, frame_ms, mem_mb)
+	elif _auto_p16_vis and _mission_mgr and _npc_mgr:
+		_run_phase16_visual_captures()
+	elif _auto_p17_test and _map_mgr and _nav_mgr:
+		_run_phase17_tests(delta, fps, frame_ms, mem_mb)
+	elif _auto_p17_vis and _map_mgr and _nav_mgr:
+		_run_phase17_visual_captures()
 
 func _run_phase9_tests(delta: float, fps: int, frame_ms: float, mem_mb: float) -> void:
 	_elapsed += delta
@@ -523,6 +582,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			_dn_mgr.auto_advance = not _dn_mgr.auto_advance
 		elif event.keycode == KEY_F9 and _wanted_mgr:
 			_wanted_mgr.set_wanted_level((_wanted_mgr.wanted_level + 1) % 6)
+		elif event.keycode == KEY_F10 and _mission_mgr:
+			if _mission_mgr.active_mission != null:
+				_mission_mgr.cancel_active_mission()
+			else:
+				_mission_mgr.restart_mission("helpful_neighbour")
 
 func _run_phase12_tests(delta: float, fps: int, frame_ms: float, mem_mb: float) -> void:
 	_p12_elapsed += delta
@@ -968,3 +1032,219 @@ func _run_phase15_visual_captures() -> void:
 		print("SAVED_P15_SHOT: " + last_path)
 		print("PHASE15_VISUALS_END")
 		get_tree().quit(0)
+
+func _run_phase16_tests(delta: float, fps: int, frame_ms: float, mem_mb: float) -> void:
+	_p16_elapsed += delta
+	if _p16_elapsed >= 0.4:
+		_fps_samples.append(float(fps))
+
+	var m_hud := get_node_or_null("MissionHUD")
+	var deepak: Node3D = _mission_mgr._find_npc_by_name("Deepak")
+	var kavita: Node3D = _mission_mgr._find_npc_by_name("Kavita")
+
+	match _p16_stage:
+		0:
+			var m_data = _mission_mgr.get_mission("helpful_neighbour")
+			_p16_init_avail = (m_data != null and m_data.status == 1) # AVAILABLE
+			if deepak:
+				_player.global_position = deepak.global_position + Vector3(0, 0, 1.5)
+				_player.open_npc_dialogue(deepak)
+				_p16_start_ok = _mission_mgr.accept_mission_from_npc("Deepak")
+				_player.close_npc_dialogue()
+				_p16_dup_prevent = (not _mission_mgr.start_mission("helpful_neighbour"))
+			if m_hud:
+				_p16_hud_ok = ("HELPFUL NEIGHBOUR" in m_hud.title_label.text and "package" in m_hud.objective_label.text.to_lower())
+			_p16_stage = 1
+		1:
+			if _p16_elapsed >= 0.8:
+				# Collect package
+				_player.global_position = Vector3(-21.5, 1.0, 13.5)
+				_p16_pkg_ok = _mission_mgr.try_collect_nearby_package()
+				_p16_stage = 2
+		2:
+			if _p16_elapsed >= 1.4:
+				# Enter PrototypeCar, travel near Kavita, exit car -> verify mission preserved
+				if _car:
+					_car.enter_vehicle(_player)
+					_car.global_position = kavita.global_position + Vector3(0, 0.2, 6.0)
+					_car.exit_vehicle()
+				_p16_veh_preserve = (_mission_mgr.active_mission != null and not _player.in_vehicle)
+				_p16_stage = 3
+		3:
+			if _p16_elapsed >= 2.0 and kavita:
+				# Trigger arrival at Kavita, then deliver via E interaction
+				_player.global_position = kavita.global_position + Vector3(0, 0, 1.5)
+				_mission_mgr._check_timer = _mission_mgr.check_interval
+				_mission_mgr._process(0.01)
+				_player.open_npc_dialogue(kavita)
+				_player.close_npc_dialogue()
+				_p16_deliver_ok = (_mission_mgr.active_mission == null and _mission_mgr.total_score == 250)
+				# Verify duplicate completion prevention
+				_mission_mgr._finish_active_mission()
+				if _mission_mgr.total_score != 250:
+					_p16_deliver_ok = false
+				_p16_stage = 4
+		4:
+			if _p16_elapsed >= 2.6:
+				# Test restart & cancel
+				var r_ok: bool = _mission_mgr.restart_mission("helpful_neighbour")
+				var c_ok: bool = _mission_mgr.cancel_active_mission()
+				var r2_ok: bool = _mission_mgr.restart_mission("helpful_neighbour")
+				_p16_cancel_restart = (r_ok and c_ok and r2_ok)
+				var total: float = 0.0
+				for s in _fps_samples:
+					total += s
+				var avg_fps: float = total / float(maxi(1, _fps_samples.size()))
+				print("P16_INIT_AVAILABLE: %s" % str(_p16_init_avail))
+				print("P16_MISSION_START: %s" % str(_p16_start_ok))
+				print("P16_DUP_PREVENT: %s" % str(_p16_dup_prevent))
+				print("P16_HUD_UPDATE: %s" % str(_p16_hud_ok))
+				print("P16_PKG_COLLECT: %s" % str(_p16_pkg_ok))
+				print("P16_VEH_PRESERVE: %s" % str(_p16_veh_preserve))
+				print("P16_DELIVER_COMPLETE: %s (score=%d)" % [str(_p16_deliver_ok), _mission_mgr.total_score])
+				print("P16_CANCEL_RESTART: %s" % str(_p16_cancel_restart))
+				print("P16_AVG_FPS: %.1f" % avg_fps)
+				print("P16_MAX_DRAWS: %d" % _max_draw_calls)
+				print("P16_LAST_FRAME_MS: %.2f" % frame_ms)
+				print("P16_STATIC_MEM_MB: %.1f" % mem_mb)
+				print("PHASE16_TEST_END")
+				get_tree().quit(0)
+
+func _run_phase16_visual_captures() -> void:
+	_vis_wait += 1
+	if _vis_wait < 6:
+		return
+	_vis_wait = 0
+
+	var deepak: Node3D = _mission_mgr._find_npc_by_name("Deepak")
+	var kavita: Node3D = _mission_mgr._find_npc_by_name("Kavita")
+
+	if _vis_step == 0:
+		_vis_cam.current = true
+		visible = true
+		_player.global_position = deepak.global_position + Vector3(0, 0, 1.8)
+		_player.open_npc_dialogue(deepak)
+		_vis_cam.look_at_from_position(deepak.global_position + Vector3(2.8, 2.2, 4.2), deepak.global_position + Vector3(0, 1.0, 0), Vector3.UP)
+	elif _vis_step == 1:
+		get_viewport().get_texture().get_image().save_png("D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Phase16/01_mission_offer_deepak.png")
+		print("SAVED_P16_SHOT: 01_mission_offer_deepak.png")
+		_mission_mgr.accept_mission_from_npc("Deepak")
+		_player.close_npc_dialogue()
+		_vis_cam.look_at_from_position(Vector3(-18.0, 2.6, 17.5), Vector3(-21.5, 0.5, 13.5), Vector3.UP)
+	elif _vis_step == 2:
+		get_viewport().get_texture().get_image().save_png("D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Phase16/02_package_pickup_marker.png")
+		print("SAVED_P16_SHOT: 02_package_pickup_marker.png")
+		_player.global_position = Vector3(-21.5, 1.0, 13.5)
+		_mission_mgr.try_collect_nearby_package()
+		_player.global_position = kavita.global_position + Vector3(0, 0, 1.5)
+		_mission_mgr._check_timer = _mission_mgr.check_interval
+		_mission_mgr._process(0.01)
+		_player.open_npc_dialogue(kavita)
+		_vis_cam.look_at_from_position(kavita.global_position + Vector3(2.8, 2.2, 4.0), kavita.global_position + Vector3(0, 1.0, 0), Vector3.UP)
+	else:
+		get_viewport().get_texture().get_image().save_png("D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Phase16/03_mission_completed_kavita.png")
+		print("SAVED_P16_SHOT: 03_mission_completed_kavita.png")
+		print("PHASE16_VISUALS_END")
+		get_tree().quit(0)
+	_vis_step += 1
+
+func _run_phase17_tests(delta: float, fps: int, frame_ms: float, mem_mb: float) -> void:
+	_p17_elapsed += delta
+	if _p17_elapsed >= 0.4:
+		_fps_samples.append(float(fps))
+
+	var wmap := get_node_or_null("WorldMap")
+	match _p17_stage:
+		0:
+			# 1. Open/close map & verify player controls paused while open
+			_map_mgr.open_map()
+			var open_ok: bool = (_map_mgr.is_map_open and wmap.visible and not _player.is_physics_processing())
+			wmap.set_zoom(1.6)
+			_p17_zoom_ok = (absf(wmap.zoom_level - 1.6) < 0.01)
+			_map_mgr.close_map()
+			var close_ok: bool = (not _map_mgr.is_map_open and not wmap.visible and _player.is_physics_processing())
+			_p17_toggle_ok = (open_ok and close_ok)
+			_p17_ctrl_ok = _player.is_physics_processing()
+
+			# 2. Set destination to Janaki Mandir -> verify road route & clear
+			_nav_mgr.set_destination(Vector3(-179, 0, -100), "Janaki Mandir")
+			_p17_dest_ok = (_nav_mgr.has_waypoint and _nav_mgr.waypoint_label == "Janaki Mandir")
+			_p17_route_ok = (_nav_mgr.is_road_route and _nav_mgr.active_route.size() >= 3)
+			_nav_mgr.clear_destination()
+			_p17_clear_ok = (not _nav_mgr.has_waypoint and _nav_mgr.active_route.is_empty())
+
+			# 3. Mission integration + manual waypoint coexistence
+			_mission_mgr.accept_mission_from_npc("Deepak")
+			var m_info: Dictionary = _nav_mgr.get_active_target_info()
+			_p17_mission_ok = (m_info["active"] and m_info["is_mission"])
+			_p17_stage = 1
+		1:
+			if _p17_elapsed >= 0.8:
+				# 4. Vehicle navigation (PrototypeCar -> Motorcycle -> Arrival)
+				_nav_mgr.set_destination(Vector3(99, 0, 66), "Ram Mandir")
+				if _car:
+					_player.current_vehicle = _car
+					_car.enter_vehicle(_player)
+					_car.global_position = Vector3(45, 0.35, 3.5)
+				var car_pos_ok: bool = (_nav_mgr.get_effective_player_position().distance_to(Vector3(45, 0.35, 3.5)) < 1.0)
+				if _car:
+					_car.exit_vehicle()
+				if _moto:
+					_player.current_vehicle = _moto
+					_moto.enter_vehicle(_player)
+					_moto.global_position = Vector3(99, 0.2, 62) # Within 10m arrival_radius of Ram Mandir
+				var moto_pos_ok: bool = (_nav_mgr.get_effective_player_position().distance_to(Vector3(99, 0.2, 62)) < 1.0)
+				_p17_veh_nav_ok = (car_pos_ok and moto_pos_ok and _mission_mgr.active_mission != null)
+				_nav_mgr._check_timer = _nav_mgr.update_interval
+				_nav_mgr._process(0.01)
+				_p17_arrive_ok = (not _nav_mgr.has_waypoint)
+				if _moto:
+					_moto.exit_vehicle()
+				_p17_stage = 2
+		2:
+			if _p17_elapsed >= 1.6:
+				var total: float = 0.0
+				for s in _fps_samples:
+					total += s
+				var avg_fps: float = total / float(maxi(1, _fps_samples.size()))
+				print("P17_MAP_TOGGLE_PAUSE: %s" % str(_p17_toggle_ok))
+				print("P17_MAP_ZOOM: %s" % str(_p17_zoom_ok))
+				print("P17_DEST_SET: %s" % str(_p17_dest_ok))
+				print("P17_ROAD_ROUTE: %s" % str(_p17_route_ok))
+				print("P17_DEST_CLEAR: %s" % str(_p17_clear_ok))
+				print("P17_MISSION_INTEGRATION: %s" % str(_p17_mission_ok))
+				print("P17_VEHICLE_NAV: %s" % str(_p17_veh_nav_ok))
+				print("P17_ARRIVAL_DETECT: %s" % str(_p17_arrive_ok))
+				print("P17_CONTROLS_RESTORED: %s" % str(_p17_ctrl_ok))
+				print("P17_AVG_FPS: %.1f" % avg_fps)
+				print("P17_MAX_DRAWS: %d" % _max_draw_calls)
+				print("P17_LAST_FRAME_MS: %.2f" % frame_ms)
+				print("P17_STATIC_MEM_MB: %.1f" % mem_mb)
+				print("PHASE17_TEST_END")
+				get_tree().quit(0)
+
+func _run_phase17_visual_captures() -> void:
+	_vis_wait += 1
+	if _vis_wait < 6:
+		return
+	_vis_wait = 0
+
+	var wmap := get_node_or_null("WorldMap")
+	if _vis_step == 0:
+		_nav_mgr.set_destination(Vector3(268, 0, 133), "Ganga Sagar")
+		_map_mgr.open_map()
+	elif _vis_step == 1:
+		get_viewport().get_texture().get_image().save_png("D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Phase17/01_world_map_ganga_sagar_route.png")
+		print("SAVED_P17_SHOT: 01_world_map_ganga_sagar_route.png")
+		wmap.set_zoom(1.65)
+		_nav_mgr.set_destination(Vector3(-179, 0, -100), "Janaki Mandir")
+	elif _vis_step == 2:
+		get_viewport().get_texture().get_image().save_png("D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Phase17/02_world_map_zoomed_janaki.png")
+		print("SAVED_P17_SHOT: 02_world_map_zoomed_janaki.png")
+		_map_mgr.close_map()
+	else:
+		get_viewport().get_texture().get_image().save_png("D:/JANAKPUR_OPEN_WORLD/Reports/Screenshots_Phase17/03_gps_hud_in_world.png")
+		print("SAVED_P17_SHOT: 03_gps_hud_in_world.png")
+		print("PHASE17_VISUALS_END")
+		get_tree().quit(0)
+	_vis_step += 1
