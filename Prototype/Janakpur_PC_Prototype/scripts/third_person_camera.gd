@@ -9,8 +9,8 @@ extends Node3D
 @export var max_distance: float = 10.0
 @export var zoom_step: float = 0.5
 @export var camera_height: float = 1.4
-@export var follow_smoothness: float = 12.0
-@export var rotation_smoothness: float = 16.0
+@export var follow_smoothness: float = 14.0
+@export var rotation_smoothness: float = 18.0
 @export var min_pitch_deg: float = -45.0
 @export var max_pitch_deg: float = 35.0
 

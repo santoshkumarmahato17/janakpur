@@ -20,6 +20,8 @@ var _night_hub_lights: Array[OmniLight3D] = []
 var _night_lights_on: bool = false
 var _light_update_timer: float = 0.0
 var _last_cloudiness: float = -1.0
+var _cloud_mesh: MeshInstance3D = null
+var _cloud_mat: StandardMaterial3D = null
 
 func _ready() -> void:
 	JMats.ensure_initialized()
@@ -30,14 +32,53 @@ func _ready() -> void:
 		_env = _world_env.environment
 		if _env.sky and _env.sky.sky_material is ProceduralSkyMaterial:
 			_sky_mat = _env.sky.sky_material as ProceduralSkyMaterial
+			_sky_mat.sky_curve = 0.22
+			_sky_mat.ground_curve = 0.08
+			_sky_mat.sun_angle_max = 12.0
+			_sky_mat.sun_curve = 0.08
+		_env.fog_enabled = true
+		_env.fog_density = 0.0012
+		_env.fog_sky_affect = 0.12
+	_create_cloud_layer()
 	_create_night_hub_lights()
 	_apply_lighting()
+
+func _create_cloud_layer() -> void:
+	var sz := 96
+	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	for y in sz:
+		for x in sz:
+			var u := float(x) / float(sz) * TAU
+			var v := float(y) / float(sz) * TAU
+			var n := (sin(u * 2.0 + cos(v)) + cos(v * 2.0 - sin(u)) + sin((u + v) * 3.0) * 0.5) * 0.25 + 0.5
+			var alpha := clampf((n - 0.42) * 1.65, 0.0, 0.72)
+			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, alpha))
+	var c_tex := ImageTexture.create_from_image(img)
+
+	_cloud_mat = StandardMaterial3D.new()
+	_cloud_mat.albedo_texture = c_tex
+	_cloud_mat.albedo_color = Color(1.0, 0.99, 0.97, 0.42)
+	_cloud_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_cloud_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_cloud_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_cloud_mat.uv1_scale = Vector3(8.0, 8.0, 1.0)
+
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(2400.0, 2400.0)
+	_cloud_mesh = MeshInstance3D.new()
+	_cloud_mesh.name = "CloudLayer"
+	_cloud_mesh.mesh = plane
+	_cloud_mesh.material_override = _cloud_mat
+	_cloud_mesh.position = Vector3(40.0, 135.0, 0.0)
+	_cloud_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_cloud_mesh.visibility_range_end = 1300.0
+	add_child(_cloud_mesh)
 
 func _create_night_hub_lights() -> void:
 	# 3 lightweight, shadowless OmniLight3Ds for key Janakpur hubs at night
 	var hubs := [
 		Vector3(0, 6.5, 0),       # Janak Chowk
-		Vector3(-179, 9.0, -55),  # Janaki Mandir Plaza
+		Vector3(-179, 10.0, -70), # Janaki Mandir South Facade & Plaza
 		Vector3(99, 7.0, 72)      # Ram Mandir
 	]
 	for i in hubs.size():
@@ -127,6 +168,14 @@ func _apply_lighting() -> void:
 	if _env:
 		_env.ambient_light_color = amb_col
 		_env.ambient_light_energy = amb_eng
+		_env.fog_light_color = sky_hor
+		_env.fog_density = lerpf(0.0011, 0.0028, cloudiness)
+
+	if _cloud_mat:
+		_cloud_mat.uv1_offset.x = fmod(_cloud_mat.uv1_offset.x + 0.0012, 1.0)
+		var c_alpha := lerpf(0.36, 0.82, cloudiness)
+		var c_tint := sky_hor.lerp(Color.WHITE, 0.55)
+		_cloud_mat.albedo_color = Color(c_tint.r, c_tint.g, c_tint.b, c_alpha)
 
 	# Automatic nighttime city lighting (18:15 to 06:00)
 	var is_night_window := (h >= 18.25 or h < 6.0)
@@ -134,7 +183,9 @@ func _apply_lighting() -> void:
 		_night_lights_on = is_night_window
 		if JMats.mat_lamp_bulb:
 			JMats.mat_lamp_bulb.emission_enabled = is_night_window
-		var hub_target := 1.35 if is_night_window else 0.0
+		if JMats.mat_glass:
+			JMats.mat_glass.emission_enabled = is_night_window
+		var hub_target := 1.55 if is_night_window else 0.0
 		for l: OmniLight3D in _night_hub_lights:
 			l.light_energy = hub_target
 
