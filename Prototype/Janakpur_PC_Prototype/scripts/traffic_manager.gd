@@ -3,7 +3,7 @@ extends Node3D
 ## manages 2 controlled traffic-signal intersections, prevents overlapping spawns,
 ## and deactivates distant vehicles.
 
-@export var max_active_traffic: int = 5
+@export var max_active_traffic: int = 7
 @export var despawn_distance: float = 260.0
 @export var update_interval: float = 0.5
 
@@ -111,13 +111,31 @@ func _init_traffic_routes() -> void:
 		Vector3(-135, 0.1, -3.5)
 	]))
 
+	# Route 3: MainAvenue_NS Public Transport Corridor (crosses Railway Crossing at z = -235)
+	_routes.append(PackedVector3Array([
+		Vector3(3.5, 0.1, -210),
+		Vector3(3.5, 0.1, -18),
+		Vector3(6.2, 0.1, -6),
+		Vector3(6.2, 0.1, 6),
+		Vector3(3.5, 0.1, 18),
+		Vector3(3.5, 0.1, 215),
+		Vector3(-3.5, 0.1, 215),
+		Vector3(-3.5, 0.1, 18),
+		Vector3(-6.2, 0.1, 6),
+		Vector3(-6.2, 0.1, -6),
+		Vector3(-3.5, 0.1, -18),
+		Vector3(-3.5, 0.1, -210)
+	]))
+
 func _spawn_traffic_pool() -> void:
 	var types := [
 		TrafficVehicleScript.VehicleType.SEDAN,
 		TrafficVehicleScript.VehicleType.ERICKSHAW,
 		TrafficVehicleScript.VehicleType.MOTORCYCLE,
 		TrafficVehicleScript.VehicleType.HATCHBACK,
-		TrafficVehicleScript.VehicleType.DELIVERY
+		TrafficVehicleScript.VehicleType.DELIVERY,
+		TrafficVehicleScript.VehicleType.CITY_BUS,
+		TrafficVehicleScript.VehicleType.MINIBUS
 	]
 	# Pre-selected well-spaced (route_idx, waypoint_idx) pairs clear of PrototypeCar at (18, 0.35, 3)
 	var spawn_slots := [
@@ -126,7 +144,8 @@ func _spawn_traffic_pool() -> void:
 		[1, 0],   # (45, 40)
 		[1, 2],   # (325, 220)
 		[2, 0],   # (-135, -110)
-		[0, 12]   # (-6, -6.2)
+		[3, 5],   # (3.5, 215) City Bus (clear of -210 bus stop)
+		[0, 14]   # (-135, -3.5) Minibus
 	]
 
 	var count := clampi(max_active_traffic, 1, spawn_slots.size())

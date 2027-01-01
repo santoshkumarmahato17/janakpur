@@ -16,6 +16,7 @@ func _ready() -> void:
 	_build_market_buildings()
 	_build_residential_buildings()
 	_build_street_furniture()
+	_build_landmark_surroundings()
 	_build_airport()
 
 func _add_box(parent: Node3D, node_name: String, pos: Vector3, size: Vector3, mat: Material, with_collision: bool = true, vis_end: float = 0.0) -> Node3D:
@@ -150,6 +151,26 @@ func _build_roads_and_sidewalks() -> void:
 
 	_add_box(sidewalks, "Curb_EW_N", Vector3(40, 0.07, -7.1), Vector3(680, 0.14, 0.25), JMats.mat_curb, false, 200.0)
 	_add_box(sidewalks, "Curb_EW_S", Vector3(40, 0.07, 7.1), Vector3(680, 0.14, 0.25), JMats.mat_curb, false, 200.0)
+	_add_box(sidewalks, "Curb_NS_W", Vector3(-7.1, 0.07, 0), Vector3(0.25, 0.14, 680), JMats.mat_curb, false, 200.0)
+	_add_box(sidewalks, "Curb_NS_E", Vector3(7.1, 0.07, 0), Vector3(0.25, 0.14, 680), JMats.mat_curb, false, 200.0)
+
+	# Intersection Stop Lines & Subtle Road Surface Variations (MultiMeshInstance3D)
+	var stop_xf: Array[Transform3D] = [
+		Transform3D(Basis.IDENTITY, Vector3(-19.5, 0.045, 3.5)),
+		Transform3D(Basis.IDENTITY, Vector3(19.5, 0.045, -3.5)),
+		Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-3.5, 0.045, -19.5)),
+		Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(3.5, 0.045, 19.5)),
+		Transform3D(Basis.IDENTITY, Vector3(-129.0, 0.045, 3.5)),
+		Transform3D(Basis.IDENTITY, Vector3(51.0, 0.045, -3.5))
+	]
+	_add_multimesh_box(roads, "StopLines", Vector3(0.45, 0.012, 5.4), JMats.mat_lane_white, stop_xf)
+
+	var patch_xf: Array[Transform3D] = []
+	for px: float in [-180.0, -90.0, -32.0, 28.0, 82.0, 150.0, 220.0]:
+		patch_xf.append(Transform3D(Basis.IDENTITY, Vector3(px, 0.043, 2.2 if int(px) % 20 == 0 else -2.4)))
+	for pz: float in [-160.0, -85.0, 55.0, 140.0]:
+		patch_xf.append(Transform3D(Basis.IDENTITY, Vector3(-2.1 if int(pz) % 20 == 0 else 2.1, 0.043, pz)))
+	_add_multimesh_box(roads, "AsphaltPatches", Vector3(5.5, 0.008, 2.8), JMats.mat_narrow_road, patch_xf)
 
 	# Open Plazas around Janaki Mandir & Janak Chowk
 	_add_box(sidewalks, "JanakiMandir_Plaza", Vector3(-179, 0.04, -40), Vector3(95, 0.08, 70), JMats.mat_plaza, true)
@@ -213,6 +234,16 @@ func _build_market_buildings() -> void:
 
 		var roof_y := 3.6 + upper_h
 		_add_box(shop, "RoofParapet", Vector3(0, roof_y + 0.35, 0), Vector3(w + 0.2, 0.7, depth + 0.2), JMats.mat_roof_concrete, false, 240.0)
+
+		# Phase 28: Mithila facade frieze band + varied rooftop details (AC / tank / solar)
+		if i % 2 == 0:
+			_add_box(shop, "MithilaFrieze", Vector3(0, 3.55, -depth * 0.5 - 0.08), Vector3(w * 0.88, 0.26, 0.08), JMats.mat_mithila_band, false, 160.0)
+		if i % 3 == 0:
+			_add_box(shop, "RoofTank", Vector3(w * 0.28, roof_y + 0.85, 2.5), Vector3(1.1, 1.3, 1.1), JMats.mat_tank_blue, false, 160.0)
+		elif i % 3 == 1:
+			_add_box(shop, "RoofAC", Vector3(-w * 0.25, roof_y + 0.45, 2.0), Vector3(1.4, 0.7, 0.9), JMats.mat_railing, false, 160.0)
+		else:
+			_add_box(shop, "RoofSolar", Vector3(0.0, roof_y + 0.38, 1.5), Vector3(2.8, 0.14, 1.6), JMats.mat_glass, false, 160.0)
 
 		# Exterior staircase on alternating shops
 		if i % 2 == 0:
@@ -332,7 +363,10 @@ func _build_street_furniture() -> void:
 		Vector3(35, 0, 65), Vector3(145, 0, 120),
 		Vector3(210, 0, 120), Vector3(268, 0, 82),
 		Vector3(80, 0, 112), Vector3(-25, 0, -45),
-		Vector3(268, 0, 185), Vector3(80, 0, 198)
+		Vector3(268, 0, 185), Vector3(80, 0, 198),
+		Vector3(-12, 0, -175), Vector3(12, 0, -205),
+		Vector3(-148, 0, -18), Vector3(-148, 0, 18),
+		Vector3(58, 0, 14), Vector3(-58, 0, -14)
 	]
 	var trunk_xf: Array[Transform3D] = []
 	var canopy_xf: Array[Transform3D] = []
@@ -371,6 +405,60 @@ func _build_street_furniture() -> void:
 	mmi_can.material_override = JMats.mat_tree_leaf
 	mmi_can.visibility_range_end = 280.0
 	furn.add_child(mmi_can)
+
+	# Phase 28: Instanced Street Benches, Roadside Bins, and Intersection Signs
+	var bench_xf: Array[Transform3D] = [
+		Transform3D(Basis.IDENTITY, Vector3(-14.0, 0.35, -13.0)),
+		Transform3D(Basis.IDENTITY, Vector3(14.0, 0.35, -13.0)),
+		Transform3D(Basis.IDENTITY, Vector3(-14.0, 0.35, 13.0)),
+		Transform3D(Basis.IDENTITY, Vector3(14.0, 0.35, 13.0)),
+		Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-136.0, 0.35, -28.0)),
+		Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-136.0, 0.35, -52.0)),
+		Transform3D(Basis.IDENTITY, Vector3(68.0, 0.35, 118.0)),
+		Transform3D(Basis.IDENTITY, Vector3(256.0, 0.35, 92.0))
+	]
+	_add_multimesh_box(furn, "StreetBenches", Vector3(2.2, 0.48, 0.65), JMats.mat_wood, bench_xf)
+
+	var bin_xf: Array[Transform3D] = []
+	for bx: float in [-140.0, -26.0, 26.0, -13.0, 13.0, 65.0, 253.0]:
+		bin_xf.append(Transform3D(Basis.IDENTITY, Vector3(bx, 0.45, -11.5 if bx < 50.0 else 118.0)))
+	_add_multimesh_cyl(furn, "RoadsideBins", 0.28, 0.9, JMats.mat_tree_leaf, bin_xf, 160.0)
+
+	var sign_post_xf: Array[Transform3D] = []
+	var sign_plate_xf: Array[Transform3D] = []
+	for sp: Vector3 in [Vector3(-18.0, 0, -9.5), Vector3(18.0, 0, 9.5), Vector3(-128.0, 0, -9.5), Vector3(9.5, 0, -220.0), Vector3(9.5, 0, 245.0)]:
+		sign_post_xf.append(Transform3D(Basis.IDENTITY, sp + Vector3(0, 1.3, 0)))
+		sign_plate_xf.append(Transform3D(Basis.IDENTITY, sp + Vector3(0, 2.35, 0)))
+	_add_multimesh_cyl(furn, "StreetSignPosts", 0.06, 2.6, JMats.mat_pole, sign_post_xf, 180.0)
+	_add_multimesh_box(furn, "StreetSignPlates", Vector3(0.95, 0.65, 0.08), JMats.shop_sign_mats[0], sign_plate_xf)
+
+func _build_landmark_surroundings() -> void:
+	var furn := get_node("StreetFurniture")
+	# Janak Chowk Plaza 4 Corner Decorative Lantern Pillars
+	var pillar_xf: Array[Transform3D] = []
+	var cap_xf: Array[Transform3D] = []
+	for sx: float in [-14.2, 14.2]:
+		for sz: float in [-14.2, 14.2]:
+			pillar_xf.append(Transform3D(Basis.IDENTITY, Vector3(sx, 1.1, sz)))
+			cap_xf.append(Transform3D(Basis.IDENTITY, Vector3(sx, 2.35, sz)))
+	_add_multimesh_box(furn, "ChowkCornerPillars", Vector3(0.65, 2.2, 0.65), JMats.mat_janaki_cream, pillar_xf)
+	_add_multimesh_box(furn, "ChowkCornerCaps", Vector3(0.85, 0.32, 0.85), JMats.mat_gold, cap_xf)
+
+	# Dhanush Sagar & Ganga Sagar Ghat Lantern Posts
+	var ghat_post_xf: Array[Transform3D] = []
+	var ghat_lamp_xf: Array[Transform3D] = []
+	for gp: Vector3 in [
+		Vector3(38, 0, 128), Vector3(38, 0, 182), Vector3(122, 0, 128), Vector3(122, 0, 182),
+		Vector3(215, 0, 98), Vector3(215, 0, 168), Vector3(320, 0, 98), Vector3(320, 0, 168)
+	]:
+		ghat_post_xf.append(Transform3D(Basis.IDENTITY, gp + Vector3(0, 1.6, 0)))
+		ghat_lamp_xf.append(Transform3D(Basis.IDENTITY, gp + Vector3(0, 3.35, 0)))
+	_add_multimesh_cyl(furn, "GhatLanternPosts", 0.10, 3.2, JMats.mat_pole, ghat_post_xf, 220.0)
+	_add_multimesh_box(furn, "GhatLanternHeads", Vector3(0.38, 0.38, 0.38), JMats.mat_lamp_bulb, ghat_lamp_xf)
+
+	# Janaki Mandir Plaza East Entrance Decorative Planters
+	for pz: float in [-50.0, -30.0]:
+		_add_box(furn, "JanakiPlanter_%d" % int(absf(pz)), Vector3(-133.5, 0.45, pz), Vector3(1.6, 0.9, 1.6), JMats.mat_mithila_band, true)
 
 func _add_multimesh_cyl(parent: Node3D, node_name: String, radius: float, height: float, mat: Material, xforms: Array[Transform3D], vis_end: float = 0.0) -> void:
 	var mm := MultiMesh.new()

@@ -28,6 +28,7 @@
 [ext_resource type="PackedScene" path="res://scenes/helicopter.tscn" id="26_heli"]
 [ext_resource type="Script" path="res://scripts/interiors/building_interior_manager.gd" id="27_interiors"]
 [ext_resource type="Script" path="res://scripts/railway/railway_manager.gd" id="28_railway"]
+[ext_resource type="Script" path="res://scripts/transport/bus_stop_manager.gd" id="29_busstops"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
 sky_top_color = Color(0.32, 0.58, 0.88, 1)
@@ -204,6 +205,9 @@ script = ExtResource("27_interiors")
 
 [node name="RailwayManager" type="Node3D" parent="."]
 script = ExtResource("28_railway")
+
+[node name="BusStopManager" type="Node3D" parent="."]
+script = ExtResource("29_busstops")
 
 [node name="BenchmarkHUD" type="CanvasLayer" parent="."]
 script = ExtResource("4_hud")

@@ -3,7 +3,7 @@ extends Node3D
 ## Janaki Mandir, Vivah Mandap, Janak Chowk, crosswalks, markets, ponds, and residential streets.
 ## Integrates with DayNightManager and WeatherManager (rain umbrellas) while keeping count capped.
 
-@export var max_active_npcs: int = 10
+@export var max_active_npcs: int = 12
 @export var despawn_distance: float = 220.0
 @export var update_interval: float = 0.5
 
@@ -99,6 +99,14 @@ func _init_street_life_routes() -> void:
 	_routes.append({"pts": PackedVector3Array([
 		Vector3(-224, 0.1, -46), Vector3(-196, 0.1, -46)
 	]), "crosswalk": false, "stationary": false})
+	# 11. Railway Station Platform Commuter
+	_routes.append({"pts": PackedVector3Array([
+		Vector3(106, 0.65, -240.5), Vector3(134, 0.65, -240.5)
+	]), "crosswalk": false, "stationary": false})
+	# 12. Market Bazaar Shopper
+	_routes.append({"pts": PackedVector3Array([
+		Vector3(-36, 0.1, 13.0), Vector3(-96, 0.1, 13.0)
+	]), "crosswalk": false, "stationary": false})
 
 func _spawn_npc_pool() -> void:
 	var profiles := [
@@ -111,7 +119,9 @@ func _spawn_npc_pool() -> void:
 		["Santosh", NPCMeshBuilder.ClothingStyle.CASUAL_SHIRT,    3, 0, 0, 1, false, false],
 		["Kavita",  NPCMeshBuilder.ClothingStyle.SALWAR_SUIT,     2, 1, 5, 0, false, true],
 		["Deepak",  NPCMeshBuilder.ClothingStyle.SHOPKEEPER,      0, 2, 0, 1, false, false],
-		["Meena",   NPCMeshBuilder.ClothingStyle.CASUAL_SHIRT,    1, 0, 2, 0, false, true]
+		["Meena",   NPCMeshBuilder.ClothingStyle.CASUAL_SHIRT,    1, 0, 2, 0, false, true],
+		["Bikash",  NPCMeshBuilder.ClothingStyle.KURTA_PAJAMA,    2, 1, 3, 2, false, false],
+		["Sunita",  NPCMeshBuilder.ClothingStyle.SAREE,           1, 2, 5, 4, false, true]
 	]
 
 	var dialogue_sets := [

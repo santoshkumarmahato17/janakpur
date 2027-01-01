@@ -817,3 +817,75 @@ static func populate_erickshaw(
 	_add_box(visuals_root, "Plate_R", Vector3(0, 0.40, 1.20), Vector3(0.26, 0.09, 0.02), mat_plate)
 
 	_merge_static_parts(visuals_root, [hl, tl, tr, rv])
+
+static func populate_public_transport(
+		visuals_root: Node3D,
+		wheels: Array[Node3D],
+		bus_type: String,
+		paint_mat: Material,
+		stripe_mat: Material,
+		head_mat: Material,
+		tail_mat: Material,
+		rev_mat: Material
+	) -> void:
+	ensure_shared_materials()
+	var is_bus := (bus_type == "CITY_BUS")
+	var len_z: float = 7.4 if is_bus else 5.0
+	var wid_x: float = 2.30 if is_bus else 1.98
+	var body_h: float = 2.25 if is_bus else 1.85
+	var wheel_r: float = 0.42 if is_bus else 0.36
+	var wheel_w: float = 0.24 if is_bus else 0.20
+	var wb_z: float = 2.25 if is_bus else 1.50
+	var track_x: float = (wid_x * 0.5) - 0.10
+
+	var wheel_pos := [
+		Vector3(-track_x, wheel_r, -wb_z),
+		Vector3(track_x, wheel_r, -wb_z),
+		Vector3(-track_x, wheel_r, wb_z),
+		Vector3(track_x, wheel_r, wb_z)
+	]
+	for i in 4:
+		if i < wheels.size() and wheels[i]:
+			wheels[i].position = wheel_pos[i]
+			_build_custom_wheel(wheels[i], wheel_r, wheel_w)
+
+	var body_y: float = wheel_r * 0.85 + body_h * 0.5
+	_add_box(visuals_root, "BusChassis", Vector3(0, wheel_r * 0.72, 0), Vector3(wid_x * 0.94, 0.24, len_z * 0.98), mat_bumper)
+	_add_box(visuals_root, "BusBody", Vector3(0, body_y, 0), Vector3(wid_x, body_h, len_z), paint_mat)
+	_add_box(visuals_root, "BusStripe", Vector3(0, body_y - 0.22, 0), Vector3(wid_x + 0.03, 0.34, len_z + 0.02), stripe_mat)
+
+	# Front windshield & rear glass
+	_add_box(visuals_root, "Windshield", Vector3(0, body_y + 0.35, -len_z * 0.5 - 0.02), Vector3(wid_x * 0.86, 0.85, 0.05), mat_glass)
+	_add_box(visuals_root, "RearGlass", Vector3(0, body_y + 0.35, len_z * 0.5 + 0.02), Vector3(wid_x * 0.74, 0.65, 0.05), mat_glass)
+
+	# Side passenger windows & doors
+	var win_count: int = 4 if is_bus else 3
+	var win_span: float = (len_z - 1.5) / float(win_count)
+	for wi in win_count:
+		var wz: float = -len_z * 0.5 + 1.0 + (float(wi) + 0.5) * win_span
+		for sx in [-wid_x * 0.5 - 0.02, wid_x * 0.5 + 0.02]:
+			_add_box(visuals_root, "SideWin_%d_%d" % [wi, int(sx * 10)], Vector3(sx, body_y + 0.35, wz), Vector3(0.04, 0.68, win_span * 0.72), mat_glass)
+
+	_add_box(visuals_root, "DoorPanel_F", Vector3(wid_x * 0.5 + 0.02, body_y - 0.15, -len_z * 0.32), Vector3(0.05, body_h * 0.78, 0.92), mat_interior)
+	if is_bus:
+		_add_box(visuals_root, "DoorPanel_R", Vector3(wid_x * 0.5 + 0.02, body_y - 0.15, len_z * 0.25), Vector3(0.05, body_h * 0.78, 0.92), mat_interior)
+
+	# Roof rack & vent units
+	var roof_y: float = body_y + body_h * 0.5
+	_add_box(visuals_root, "RoofRack", Vector3(0, roof_y + 0.08, 0.2), Vector3(wid_x * 0.76, 0.12, len_z * 0.65), mat_rim)
+	_add_box(visuals_root, "RoofVent", Vector3(0, roof_y + 0.10, -len_z * 0.22), Vector3(0.85, 0.14, 0.85), mat_bumper)
+
+	# Bumpers, Grille, Plates, Headlights & Taillights
+	_add_box(visuals_root, "Bumper_F", Vector3(0, wheel_r * 0.75, -len_z * 0.5 - 0.06), Vector3(wid_x * 0.98, 0.24, 0.14), mat_bumper)
+	_add_box(visuals_root, "Bumper_R", Vector3(0, wheel_r * 0.75, len_z * 0.5 + 0.06), Vector3(wid_x * 0.98, 0.24, 0.14), mat_bumper)
+	_add_box(visuals_root, "Grille_F", Vector3(0, wheel_r * 0.75 + 0.34, -len_z * 0.5 - 0.02), Vector3(wid_x * 0.56, 0.28, 0.04), mat_grille)
+	_add_box(visuals_root, "Plate_F", Vector3(0, wheel_r * 0.75, -len_z * 0.5 - 0.14), Vector3(0.42, 0.11, 0.02), mat_plate)
+	_add_box(visuals_root, "Plate_R", Vector3(0, wheel_r * 0.75, len_z * 0.5 + 0.14), Vector3(0.42, 0.11, 0.02), mat_plate)
+
+	var hl_l := _add_box(visuals_root, "Headlight_L", Vector3(-wid_x * 0.36, wheel_r * 0.75 + 0.32, -len_z * 0.5 - 0.03), Vector3(0.26, 0.14, 0.05), head_mat)
+	var hl_r := _add_box(visuals_root, "Headlight_R", Vector3(wid_x * 0.36, wheel_r * 0.75 + 0.32, -len_z * 0.5 - 0.03), Vector3(0.26, 0.14, 0.05), head_mat)
+	var tl_l := _add_box(visuals_root, "Taillight_L", Vector3(-wid_x * 0.38, wheel_r * 0.75 + 0.35, len_z * 0.5 + 0.03), Vector3(0.24, 0.16, 0.05), tail_mat)
+	var tl_r := _add_box(visuals_root, "Taillight_R", Vector3(wid_x * 0.38, wheel_r * 0.75 + 0.35, len_z * 0.5 + 0.03), Vector3(0.24, 0.16, 0.05), tail_mat)
+	var rv := _add_box(visuals_root, "ReverseLight", Vector3(0.0, wheel_r * 0.75 + 0.32, len_z * 0.5 + 0.03), Vector3(0.22, 0.10, 0.05), rev_mat)
+
+	_merge_static_parts(visuals_root, [hl_l, hl_r, tl_l, tl_r, rv])

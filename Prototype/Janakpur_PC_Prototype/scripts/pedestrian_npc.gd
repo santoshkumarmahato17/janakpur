@@ -57,6 +57,7 @@ var _is_raining: bool = false
 var _is_night: bool = false
 var _lod_tick: int = 0
 var _settled_on_floor: bool = false
+var _greet_timer: float = 0.0
 
 func _ready() -> void:
 	_last_pos = global_position
@@ -222,7 +223,10 @@ func _process_navigation(delta: float) -> void:
 
 	if dist <= waypoint_reach_dist:
 		_advance_waypoint_index()
-		if randf() < 0.30:
+		if is_crosswalk_route:
+			current_state = NPCState.WAITING
+			_state_timer = randf_range(0.7, 1.3)
+		elif randf() < 0.30:
 			current_state = NPCState.LOOKING_AROUND if randf() < 0.5 else NPCState.WAITING
 			_state_timer = randf_range(1.5, 3.0)
 		elif _is_night and randf() < 0.45:
@@ -284,10 +288,13 @@ func _update_procedural_animation(delta: float) -> void:
 		_head_pivot.rotation.y = move_toward(_head_pivot.rotation.y, 0.0, 4.0 * delta)
 	elif current_state == NPCState.TALKING or current_state == NPCState.INTERACTING:
 		_anim_phase += delta * 4.5
+		if _greet_timer > 0.0:
+			_greet_timer = maxf(0.0, _greet_timer - delta)
 		_left_leg.rotation.x = move_toward(_left_leg.rotation.x, 0.0, 6.0 * delta)
 		_right_leg.rotation.x = move_toward(_right_leg.rotation.x, 0.0, 6.0 * delta)
-		_left_arm.rotation.x = deg_to_rad(18.0) + sin(_anim_phase) * 0.25
-		_right_arm.rotation.x = deg_to_rad(55.0) if _is_raining and _umbrella else (deg_to_rad(28.0) - sin(_anim_phase * 1.2) * 0.30)
+		var greet_lift := deg_to_rad(68.0) if _greet_timer > 0.0 else 0.0
+		_left_arm.rotation.x = deg_to_rad(18.0) + sin(_anim_phase) * 0.25 + greet_lift * 0.5
+		_right_arm.rotation.x = deg_to_rad(55.0) if _is_raining and _umbrella else (deg_to_rad(28.0) - sin(_anim_phase * 1.2) * 0.30 + greet_lift)
 		_head_pivot.rotation.y = sin(_anim_phase * 0.6) * 0.14
 		visual_root.position.y = sin(_anim_phase * 0.8) * 0.012
 	elif current_state == NPCState.SHOPPING:
@@ -319,6 +326,7 @@ func start_interaction(player_node: Node3D) -> String:
 	var am := get_node_or_null("/root/AudioManager")
 	if am:
 		am.play_sfx_3d("npc_greet", global_position + Vector3(0, 1.4, 0), -10.0, 1.0, 24.0)
+	_greet_timer = 1.15
 	var line := dialogue_lines[_dialogue_idx % dialogue_lines.size()]
 	_dialogue_idx += 1
 	if _is_raining:
