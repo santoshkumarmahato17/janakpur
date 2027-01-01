@@ -21,6 +21,9 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/pause_menu.tscn" id="19_pause"]
 [ext_resource type="Script" path="res://scripts/audio/weather_audio.gd" id="20_waudio"]
 [ext_resource type="Script" path="res://scripts/audio/ambient_audio_manager.gd" id="21_ambaudio"]
+[ext_resource type="Script" path="res://scripts/economy/shop_manager.gd" id="22_shopmgr"]
+[ext_resource type="PackedScene" path="res://scenes/ui/inventory_ui.tscn" id="23_invui"]
+[ext_resource type="PackedScene" path="res://scenes/ui/shop_ui.tscn" id="24_shopui"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
 sky_top_color = Color(0.32, 0.58, 0.88, 1)
@@ -176,6 +179,9 @@ script = ExtResource("20_waudio")
 [node name="AmbientAudioManager" type="Node3D" parent="."]
 script = ExtResource("21_ambaudio")
 
+[node name="ShopManager" type="Node3D" parent="."]
+script = ExtResource("22_shopmgr")
+
 [node name="BenchmarkHUD" type="CanvasLayer" parent="."]
 script = ExtResource("4_hud")
 
@@ -191,3 +197,7 @@ text = "Loading..."
 [node name="WorldMap" parent="BenchmarkHUD" instance=ExtResource("18_worldmap")]
 
 [node name="PauseMenu" parent="BenchmarkHUD" instance=ExtResource("19_pause")]
+
+[node name="InventoryUI" parent="BenchmarkHUD" instance=ExtResource("23_invui")]
+
+[node name="ShopUI" parent="BenchmarkHUD" instance=ExtResource("24_shopui")]

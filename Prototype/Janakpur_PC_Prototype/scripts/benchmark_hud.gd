@@ -55,6 +55,8 @@ var _auto_p19_cross: bool = false
 var _auto_p20_test: bool = false
 var _auto_p21_test: bool = false
 var _auto_p21_vis: bool = false
+var _auto_p22_test: bool = false
+var _shop_mgr: Node3D = null
 var _p19_elapsed: float = 0.0
 var _p18_elapsed: float = 0.0
 var _p18_stage: int = 0
@@ -155,6 +157,7 @@ func _ready() -> void:
 	_mission_mgr = get_node_or_null("../MissionManager")
 	_nav_mgr = get_node_or_null("../NavigationManager")
 	_map_mgr = get_node_or_null("../WorldMapManager")
+	_shop_mgr = get_node_or_null("../ShopManager")
 	if "--auto-phase9-test" in OS.get_cmdline_user_args():
 		_auto_p9 = true
 		print("PHASE9_TEST_START")
@@ -261,6 +264,9 @@ func _ready() -> void:
 		if _dn_mgr:
 			_dn_mgr.auto_advance = false
 		print("PHASE21_VISUALS_START")
+	elif "--auto-phase22-test" in OS.get_cmdline_user_args():
+		_auto_p22_test = true
+		print("PHASE22_TEST_START")
 
 	call_deferred("_apply_startup_settings_and_save")
 
@@ -294,6 +300,10 @@ func _process(delta: float) -> void:
 				_player.nearby_npc = _police_mgr.find_nearest_interactable_officer(_player.global_position, 2.8)
 		else:
 			_player.nearby_npc = null
+		if _shop_mgr and _player.nearby_vehicle == null and _player.nearby_npc == null:
+			_player.nearby_shop = _shop_mgr.find_nearest_shop(_player.global_position, 3.2)
+		else:
+			_player.nearby_shop = {}
 		if _player.active_dialogue_npc and _player.global_position.distance_to(_player.active_dialogue_npc.global_position) > 4.2:
 			_player.close_npc_dialogue()
 
@@ -304,6 +314,7 @@ func _process(delta: float) -> void:
 	var time_str: String = "%s (%s)" % [_dn_mgr.get_time_string(), _dn_mgr.get_stage_name()] if _dn_mgr else "10:30"
 	var weather_str: String = _w_mgr.get_weather_name() if _w_mgr else "CLEAR"
 	var wanted_str: String = _wanted_mgr.get_wanted_stars_string() if _wanted_mgr else "NONE"
+	var bal_str: String = CurrencyManager.get_formatted_balance() if get_node_or_null("/root/CurrencyManager") else "Rs. 500"
 	var gps_line: String = ("\n" + _nav_mgr.get_gps_hud_text()) if (_nav_mgr and _nav_mgr.get_gps_hud_text() != "") else ""
 
 	var active_veh: CharacterBody3D = _player.current_vehicle if (_player and _player.in_vehicle) else null
@@ -312,8 +323,8 @@ func _process(delta: float) -> void:
 		var gear: String = active_veh.get_gear_label()
 		var vstate: String = active_veh.get_vehicle_state_label()
 		var vname: String = active_veh.vehicle_display_name
-		stats_label.text = "JANAKPUR OPEN WORLD — DRIVING %s | %s | %s | Wanted: %s\nSpeed: %.1f km/h | Gear: %s | State: %s | NPCs: %d/%d | Traffic: %d/%d\nFPS: %d | Frame: %.2f ms | RAM: %.1f MB | Draws: %d\nW/S: Drive | A/D: Steer | Space: Handbrake | E: Exit | R: Reset | M: Map | F9: Wanted%s" % [
-			vname.to_upper(), time_str, weather_str, wanted_str, spd, gear, vstate, npc_active, npc_total, traf_active, traf_total, fps, frame_ms, mem_mb, draw_calls, gps_line
+		stats_label.text = "JANAKPUR OPEN WORLD — DRIVING %s | %s | %s | %s | Wanted: %s\nSpeed: %.1f km/h | Gear: %s | State: %s | NPCs: %d/%d | Traffic: %d/%d\nFPS: %d | Frame: %.2f ms | RAM: %.1f MB | Draws: %d\nW/S: Drive | A/D: Steer | Space: Handbrake | E: Exit | R: Reset | M: Map | F9: Wanted%s" % [
+			vname.to_upper(), bal_str, time_str, weather_str, wanted_str, spd, gear, vstate, npc_active, npc_total, traf_active, traf_total, fps, frame_ms, mem_mb, draw_calls, gps_line
 		]
 	else:
 		var state_str: String = _player.get_state_name() if _player else "N/A"
@@ -326,8 +337,10 @@ func _process(delta: float) -> void:
 			extra = "\n>>> Press [E] to Collect Package <<<"
 		elif _player and _player.nearby_npc:
 			extra = "\n>>> Press [E] to Talk to %s <<<" % _player.nearby_npc.npc_display_name
-		stats_label.text = "JANAKPUR OPEN WORLD — ON FOOT | %s | %s | Wanted: %s\nFPS: %d | Frame: %.2f ms | RAM: %.1f MB | Draws: %d | State: %s | NPCs: %d/%d | Traffic: %d/%d\nWASD: Move | Shift: Run | Space: Jump | M: Map | F6: Time | F7: Weather | F9: Wanted%s%s" % [
-			time_str, weather_str, wanted_str, fps, frame_ms, mem_mb, draw_calls, state_str, npc_active, npc_total, traf_active, traf_total, gps_line, extra
+		elif _player and not _player.nearby_shop.is_empty():
+			extra = "\n>>> Press [E] to Shop at %s <<<" % String(_player.nearby_shop["name"])
+		stats_label.text = "JANAKPUR OPEN WORLD — ON FOOT | %s | %s | %s | Wanted: %s\nFPS: %d | Frame: %.2f ms | RAM: %.1f MB | Draws: %d | State: %s | NPCs: %d/%d | Traffic: %d/%d\nWASD: Move | Shift: Run | Space: Jump | I: Inv | M: Map | F6: Time | F7: Weather%s%s" % [
+			bal_str, time_str, weather_str, wanted_str, fps, frame_ms, mem_mb, draw_calls, state_str, npc_active, npc_total, traf_active, traf_total, gps_line, extra
 		]
 
 	if _auto_p9 and _player and _traf_mgr:
@@ -374,6 +387,8 @@ func _process(delta: float) -> void:
 		_run_phase21_tests(delta, fps, frame_ms, mem_mb)
 	elif _auto_p21_vis:
 		_run_phase21_visual_captures()
+	elif _auto_p22_test and _shop_mgr:
+		_run_phase22_tests(delta, fps, frame_ms, mem_mb)
 
 func _run_phase9_tests(delta: float, fps: int, frame_ms: float, mem_mb: float) -> void:
 	_elapsed += delta
@@ -1671,3 +1686,78 @@ func _run_phase21_visual_captures() -> void:
 		print("SAVED_P21_SHOT: " + String(last[0]))
 		print("PHASE21_VISUALS_END")
 		get_tree().quit(0)
+
+func _run_phase22_tests(delta: float, fps: int, frame_ms: float, mem_mb: float) -> void:
+	_p19_elapsed += delta
+	if _p19_elapsed >= 0.3 and fps > 0:
+		_fps_samples.append(float(fps))
+	if _p19_elapsed < 1.0:
+		return
+
+	# 1. Inventory init, add, remove, invalid item handling
+	InventoryManager.reset_inventory()
+	CurrencyManager.reset_balance()
+	var init_ok: bool = (InventoryManager.get_all_items().is_empty() and CurrencyManager.balance == 500)
+	var add_ok: bool = (InventoryManager.add_item("samosa", 3) and InventoryManager.get_quantity("samosa") == 3)
+	var rem_ok: bool = (InventoryManager.remove_item("samosa", 1) and InventoryManager.get_quantity("samosa") == 2)
+	var inv_ok: bool = (not InventoryManager.add_item("nonexistent_item", 1) and not InventoryManager.add_item("samosa", -2))
+
+	# 2. Currency add, spend, insufficient balance
+	var cur_add: bool = (CurrencyManager.add_currency(100) and CurrencyManager.balance == 600)
+	var cur_spend: bool = (CurrencyManager.spend_currency(100) and CurrencyManager.balance == 500)
+	var cur_insuff: bool = (not CurrencyManager.spend_currency(9999) and CurrencyManager.balance == 500)
+
+	# 3. Shop interaction, purchase success & failure, item consumption
+	var near_sh: Dictionary = _shop_mgr.find_nearest_shop(Vector3(-42.0, 0.2, 13.5), 3.2)
+	var shop_ui := get_node_or_null("ShopUI")
+	var shop_open_ok := false
+	if shop_ui and not near_sh.is_empty():
+		shop_ui.open_shop(near_sh)
+		shop_open_ok = shop_ui.is_open
+		shop_ui.close_shop()
+	var buy_ok: bool = bool(_shop_mgr.purchase_item("drinks_01", "masala_tea", 2)["ok"])
+	var bal_after_buy := CurrencyManager.balance # 500 - 40 = 460
+	var buy_fail_ok: bool = not bool(_shop_mgr.purchase_item("utility_01", "repair_kit", 5)["ok"]) # > max_stack & expensive
+	var use_res := InventoryManager.use_item("masala_tea")
+	var consume_ok: bool = (bool(use_res["ok"]) and InventoryManager.get_quantity("masala_tea") == 1)
+
+	# 4. Save & Load integration
+	var save_ok := SaveManager.save_game(_world, 1)
+	InventoryManager.reset_inventory()
+	CurrencyManager.set_balance(0)
+	var load_ok := SaveManager.load_game_into_world(_world, 1)
+	var sl_ok: bool = (save_ok and load_ok and CurrencyManager.balance == bal_after_buy and InventoryManager.get_quantity("masala_tea") == 1)
+
+	# 5. Mission item collection, delivery, and currency reward integration
+	_mission_mgr.accept_mission_from_npc("Deepak")
+	var kavita: Node3D = _mission_mgr._find_npc_by_name("Kavita")
+	_player.global_position = Vector3(-21.5, 1.0, 13.5)
+	var pkg_ok: bool = _mission_mgr.try_collect_nearby_package()
+	var has_pkg := InventoryManager.has_item("deepak_parcel", 1)
+	var blocked_ok := false
+	if kavita:
+		_player.global_position = kavita.global_position + Vector3(0, 0, 1.5)
+		_mission_mgr._check_timer = _mission_mgr.check_interval
+		_mission_mgr._process(0.01)
+		InventoryManager.remove_item("deepak_parcel", 1)
+		var blocked_msg: String = _mission_mgr.handle_npc_interaction("Kavita")
+		blocked_ok = ("don't have" in blocked_msg)
+		InventoryManager.add_item("deepak_parcel", 1)
+		_mission_mgr.handle_npc_interaction("Kavita")
+	var deliver_ok: bool = (not InventoryManager.has_item("deepak_parcel", 1) and CurrencyManager.balance == bal_after_buy + 250)
+
+	var total: float = 0.0
+	for s in _fps_samples:
+		total += s
+	var avg_fps: float = total / float(maxi(1, _fps_samples.size()))
+	print("P22_INV_INIT_ADD_REM_INVALID: %s" % str(init_ok and add_ok and rem_ok and inv_ok))
+	print("P22_CURRENCY_OK: %s" % str(cur_add and cur_spend and cur_insuff))
+	print("P22_SHOP_BUY_CONSUME: %s" % str(shop_open_ok and buy_ok and buy_fail_ok and consume_ok))
+	print("P22_SAVE_LOAD_ECON: %s" % str(sl_ok))
+	print("P22_MISSION_ITEM_REWARD: %s (bal=%d)" % [str(blocked_ok and pkg_ok and has_pkg and deliver_ok), CurrencyManager.balance])
+	print("P22_AVG_FPS: %.1f" % avg_fps)
+	print("P22_MAX_DRAWS: %d" % _max_draw_calls)
+	print("P22_LAST_FRAME_MS: %.2f" % frame_ms)
+	print("P22_STATIC_MEM_MB: %.1f" % mem_mb)
+	print("PHASE22_TEST_END")
+	get_tree().quit(0)
