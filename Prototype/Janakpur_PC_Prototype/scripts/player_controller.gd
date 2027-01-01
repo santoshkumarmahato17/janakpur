@@ -35,10 +35,12 @@ var nearby_vehicle: Node3D = null
 var nearby_npc: Node3D = null
 var active_dialogue_npc: Node3D = null
 var active_dialogue_text: String = ""
+var _mission_mgr: Node3D = null
 
 func _ready() -> void:
+	_mission_mgr = get_node_or_null("../MissionManager")
 	var args := OS.get_cmdline_user_args()
-	if not ("--auto-phase5-test" in args or "--auto-phase6-test" in args or "--auto-phase7-test" in args or "--auto-phase8-test" in args or "--auto-phase9-test" in args or "--auto-phase95-visuals" in args or "--auto-phase95-gameplay" in args or "--auto-phase10-visuals" in args or "--auto-phase11-visuals" in args or "--auto-phase12-test" in args or "--auto-phase12-visuals" in args or "--auto-phase13-test" in args or "--auto-phase13-visuals" in args or "--auto-phase14-test" in args or "--auto-phase14-visuals" in args or "--auto-phase15-test" in args or "--auto-phase15-visuals" in args):
+	if not ("--auto-phase5-test" in args or "--auto-phase6-test" in args or "--auto-phase7-test" in args or "--auto-phase8-test" in args or "--auto-phase9-test" in args or "--auto-phase95-visuals" in args or "--auto-phase95-gameplay" in args or "--auto-phase10-visuals" in args or "--auto-phase11-visuals" in args or "--auto-phase12-test" in args or "--auto-phase12-visuals" in args or "--auto-phase13-test" in args or "--auto-phase13-visuals" in args or "--auto-phase14-test" in args or "--auto-phase14-visuals" in args or "--auto-phase15-test" in args or "--auto-phase15-visuals" in args or "--auto-phase16-test" in args or "--auto-phase16-visuals" in args or "--auto-phase17-test" in args or "--auto-phase17-visuals" in args):
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -58,7 +60,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				close_npc_dialogue()
 				current_vehicle = nearby_vehicle
 				nearby_vehicle.enter_vehicle(self)
+			elif _mission_mgr and _mission_mgr.try_collect_nearby_package():
+				close_npc_dialogue()
 			elif active_dialogue_npc:
+				if _mission_mgr and _mission_mgr.awaiting_accept_npc == active_dialogue_npc.npc_display_name:
+					_mission_mgr.accept_mission_from_npc(active_dialogue_npc.npc_display_name)
 				close_npc_dialogue()
 			elif nearby_npc:
 				open_npc_dialogue(nearby_npc)
@@ -67,7 +73,14 @@ func open_npc_dialogue(npc: Node3D) -> void:
 	if in_vehicle or npc == null:
 		return
 	active_dialogue_npc = npc
-	active_dialogue_text = npc.start_interaction(self)
+	var m_text := ""
+	if _mission_mgr:
+		m_text = _mission_mgr.handle_npc_interaction(npc.npc_display_name)
+	if m_text != "":
+		npc.start_interaction(self)
+		active_dialogue_text = "%s: %s" % [npc.npc_display_name, m_text]
+	else:
+		active_dialogue_text = npc.start_interaction(self)
 
 func close_npc_dialogue() -> void:
 	if active_dialogue_npc:
