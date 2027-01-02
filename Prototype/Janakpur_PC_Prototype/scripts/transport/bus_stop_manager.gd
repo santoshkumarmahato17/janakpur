@@ -129,3 +129,4 @@ func _add_box(parent: Node3D, bname: String, pos: Vector3, sz: Vector3, mat: Mat
 		mi.position = pos
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(mi)
+

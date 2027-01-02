@@ -81,3 +81,4 @@ All 4 Phase 30 screenshots captured and inspected:
 ## 6. Remaining Limitations
 - Player and NPCs use procedural multi-part geometry and procedural limb rotation rather than skeletal IK/Blender rigs to remain within the HP 255 G8 RAM and draw-call budget.
 - Bus boarding places the player into a third-person ride camera following the bus rather than rendering a separate walkable bus interior.
+
