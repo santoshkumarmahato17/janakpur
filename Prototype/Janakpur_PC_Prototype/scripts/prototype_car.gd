@@ -86,9 +86,9 @@ func _ready() -> void:
 
 	_first_person_cam = Camera3D.new()
 	_first_person_cam.name = "FirstPersonCam"
-	_first_person_cam.position = Vector3(-0.34, 1.16, -0.14)
-	_first_person_cam.rotation_degrees = Vector3(-9.0, 0.0, 0.0)
-	_first_person_cam.fov = 72.0
+	_first_person_cam.position = Vector3(-0.34, 1.18, -0.14)
+	_first_person_cam.rotation_degrees = Vector3(-10.5, 0.0, 0.0)
+	_first_person_cam.fov = 74.0
 	_first_person_cam.far = 450.0
 	_first_person_cam.current = false
 	add_child(_first_person_cam)

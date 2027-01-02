@@ -365,19 +365,20 @@ static func populate_detailed_vehicle(
 	# 10. Detailed Interior (Dashboard, Instrument Cluster, Steering Wheel, Rear-View Mirror, Door Panels, Seats)
 	var dash_z := -0.78 if v_type != "DELIVERY" else -1.55
 	_add_box(visuals_root, "Dashboard", Vector3(0, 0.88, dash_z), Vector3(1.36, 0.24, 0.36), mat_interior)
-	_add_box(visuals_root, "InstrumentCluster", Vector3(-0.34, 0.99, dash_z + 0.14), Vector3(0.38, 0.12, 0.08), mat_bumper)
+	_add_box(visuals_root, "InstrumentCluster", Vector3(-0.34, 1.07, dash_z + 0.14), Vector3(0.38, 0.10, 0.06), mat_bumper)
+	_add_box(visuals_root, "InstrumentHood", Vector3(-0.34, 1.125, dash_z + 0.15), Vector3(0.38, 0.015, 0.08), mat_bumper)
 
 	var dial_mat := StandardMaterial3D.new()
 	dial_mat.albedo_color = Color(0.12, 0.72, 0.92)
 	dial_mat.emission_enabled = true
 	dial_mat.emission = Color(0.15, 0.78, 0.98)
-	dial_mat.emission_energy_multiplier = 0.85
-	_add_box(visuals_root, "SpeedoDial", Vector3(-0.42, 0.99, dash_z + 0.185), Vector3(0.10, 0.08, 0.02), dial_mat)
-	_add_box(visuals_root, "RpmDial", Vector3(-0.26, 0.99, dash_z + 0.185), Vector3(0.10, 0.08, 0.02), dial_mat)
-	var needle := _add_box(visuals_root, "SpeedoNeedle", Vector3(-0.42, 0.99, dash_z + 0.198), Vector3(0.012, 0.055, 0.01), mat_emerg_taillight)
+	dial_mat.emission_energy_multiplier = 1.15
+	var speedo_dial := _add_box(visuals_root, "SpeedoDial", Vector3(-0.42, 1.075, dash_z + 0.185), Vector3(0.11, 0.075, 0.02), dial_mat)
+	var rpm_dial := _add_box(visuals_root, "RpmDial", Vector3(-0.26, 1.075, dash_z + 0.185), Vector3(0.11, 0.075, 0.02), dial_mat)
+	var needle := _add_box(visuals_root, "SpeedoNeedle", Vector3(-0.42, 1.075, dash_z + 0.198), Vector3(0.012, 0.055, 0.01), mat_emerg_taillight)
 
-	var sw_mesh := _add_cylinder(visuals_root, "SteeringWheel", Vector3(-0.34, 0.96, dash_z + 0.24), 0.15, 0.04, mat_interior)
-	sw_mesh.rotation.x = deg_to_rad(65.0)
+	var sw_mesh := _add_cylinder(visuals_root, "SteeringWheel", Vector3(-0.34, 0.87, dash_z + 0.25), 0.12, 0.032, mat_interior)
+	sw_mesh.rotation.x = deg_to_rad(68.0)
 	_add_box(visuals_root, "RearViewMirror", Vector3(0, 1.32, dash_z + 0.10), Vector3(0.22, 0.06, 0.04), mat_bumper)
 	for sx in [-1.0, 1.0]:
 		_add_box(visuals_root, "DoorPanel_%d" % int(sx), Vector3(sx * 0.82, 0.74, -0.05 if v_type != "DELIVERY" else -1.0), Vector3(0.06, 0.34, 1.1), mat_bumper)
@@ -399,7 +400,7 @@ static func populate_detailed_vehicle(
 	var ind_rr := _add_box(visuals_root, "Ind_RR", Vector3(0.82, 0.60, ind_rz), Vector3(0.14, 0.08, 0.05), ind_r_mat)
 
 	# Phase 11 Optimization: Merge static sub-meshes by shared material (keeps lights & animated interior parts separate)
-	_merge_static_parts(visuals_root, [tail_l, tail_r, rev_l, rev_r, sw_mesh, needle, ind_fl, ind_fr, ind_rl, ind_rr])
+	_merge_static_parts(visuals_root, [tail_l, tail_r, rev_l, rev_r, sw_mesh, needle, speedo_dial, rpm_dial, ind_fl, ind_fr, ind_rl, ind_rr])
 
 	return {
 		"taillight_l": tail_l,

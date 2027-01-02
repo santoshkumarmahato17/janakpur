@@ -3245,10 +3245,11 @@ func _save_p31(fname: String) -> void:
 
 func _run_phase32_tests(delta: float, fps: int, frame_ms: float, mem_mb: float) -> void:
 	_p32_elapsed += delta
-	_fps_samples.append(float(fps))
 	if _p32_elapsed >= 1.5:
+		_fps_samples.append(float(fps))
+	if _p32_elapsed >= 3.5:
 		var vis_car: Node3D = _car.visuals_root
-		var car_int_ok: bool = vis_car.get_node_or_null("Dashboard") != null or _car._steering_wheel != null
+		var car_int_ok: bool = vis_car.get_node_or_null("SpeedoDial") != null and vis_car.get_node_or_null("RpmDial") != null
 		car_int_ok = car_int_ok and _car._steering_wheel != null and _car._speed_needle != null and _car._ind_l_mat != null
 		_car.enter_vehicle(_player)
 		var cam3_ok: bool = _car.vehicle_camera.current and not _car._first_person_cam.current
@@ -3257,7 +3258,15 @@ func _run_phase32_tests(delta: float, fps: int, frame_ms: float, mem_mb: float) 
 		_car._hazard_on = true
 		var rpm_ok: bool = _car.get_rpm() >= 800
 		_car.exit_vehicle()
-		var exit_ok: bool = not _car.is_occupied and not _car._first_person_cam.current and _player.player_camera.current
+		var exit_ok: bool = not _car.is_occupied and not _car._first_person_cam.current and not _car.vehicle_camera.current and _player.player_camera.current
+		_moto.enter_vehicle(_player)
+		var moto_in_ok: bool = _moto.vehicle_camera.current and not _player.player_camera.current
+		_moto.exit_vehicle()
+		var moto_out_ok: bool = not _moto.is_occupied and not _moto.vehicle_camera.current and _player.player_camera.current
+		_erick.enter_vehicle(_player)
+		var erick_in_ok: bool = _erick.vehicle_camera.current and not _player.player_camera.current
+		_erick.exit_vehicle()
+		var erick_out_ok: bool = not _erick.is_occupied and not _erick.vehicle_camera.current and _player.player_camera.current
 		var bus_int_ok: bool = false
 		for v: CharacterBody3D in _traf_mgr._vehicles:
 			if v.vehicle_type == v.VehicleType.CITY_BUS:
@@ -3268,7 +3277,7 @@ func _run_phase32_tests(delta: float, fps: int, frame_ms: float, mem_mb: float) 
 			sum_f += v
 		var avg_fps := sum_f / maxf(1.0, float(_fps_samples.size()))
 		print("P32_CAR_INTERIOR_GAUGES_OK: %s" % str(car_int_ok and rpm_ok))
-		print("P32_1P_3P_CAMERA_SWITCH_OK: %s" % str(cam3_ok and cam1_ok and exit_ok))
+		print("P32_1P_3P_CAMERA_SWITCH_OK: %s" % str(cam3_ok and cam1_ok and exit_ok and moto_in_ok and moto_out_ok and erick_in_ok and erick_out_ok))
 		print("P32_BUS_MOTO_ERICK_OK: %s" % str(bus_int_ok and _moto != null and _erick != null))
 		print("P32_AVG_FPS: %.1f" % avg_fps)
 		print("P32_MAX_DRAWS: %d" % _max_draw_calls)
@@ -3308,13 +3317,13 @@ func _run_phase32_visual_captures() -> void:
 		if bus:
 			bus.global_position = Vector3(18.0, 0.2, -5.0)
 			bus.rotation.y = PI * 0.5
-			_vis_cam.look_at_from_position(Vector3(16.2, 2.2, -8.8), Vector3(18.0, 1.3, -5.0), Vector3.UP)
+			_vis_cam.look_at_from_position(bus.to_global(Vector3(0.0, 2.0, -2.6)), bus.to_global(Vector3(0.0, 1.35, 2.2)), Vector3.UP)
 	elif _vis_step == 4:
 		_save_p32("04_bus_interior.png")
 		if minibus:
 			minibus.global_position = Vector3(-32.0, 0.2, -3.5)
 			minibus.rotation.y = PI * 0.5
-			_vis_cam.look_at_from_position(Vector3(-33.5, 2.0, -6.8), Vector3(-32.0, 1.2, -3.5), Vector3.UP)
+			_vis_cam.look_at_from_position(minibus.to_global(Vector3(0.0, 1.70, -1.75)), minibus.to_global(Vector3(0.0, 1.15, 1.6)), Vector3.UP)
 	elif _vis_step == 5:
 		_save_p32("05_minibus_interior.png")
 		_vis_cam.look_at_from_position(_moto.global_position + Vector3(1.6, 1.3, -1.6), _moto.global_position + Vector3(0, 0.8, -0.2), Vector3.UP)
